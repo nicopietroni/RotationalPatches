@@ -183,6 +183,10 @@ void UpdateColor()
 
 void InitGraph()
 {
+    Field::CrossF<ScalarType>::getMinMaxQ(FaceCurv,minQCrossVert,maxQCrossVert);
+    GetFaceSingularities(FaceCurv,VertPos,Connectivity,NextF,NextE,SingIndex,SingValue);
+    PatchM.SetSingularities(SingIndex,SingValue);
+
     Geo::TragingGraphFunctions<ScalarType>::InitFromVertCrossField(TGraph,VertPos,Connectivity,VertCurv,
                                                                    drift_penalty,maxAngle,diffuse_step);
     TGraph.DeSelectAll(0);

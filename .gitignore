@@ -53,3 +53,7 @@ test_data/no_symmetry/.DS_Store
 test_data/.DS_Store
 test_data/symmetry/.DS_Store
 .DS_Store
+*.idx
+.qtc_clangd/compile_commands.json
+build/CMakeFiles/rot_symm_deco.dir/compiler_depend.internal
+rotational_symmetry.pro.user
