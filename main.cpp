@@ -39,7 +39,7 @@
 
 GLFWwindow* window;
 std::string PathMesh;
-//std::string PathField;
+std::string PathField;
 std::string ProjectName;
 UI::OrbitBall trackball;
 ImVec4 clear_color = ImVec4(1.0f, 1.0f, 1.0f, 1.00f);
@@ -403,33 +403,33 @@ void LoadMesh(const std::string &path)
     UpdateColor();
 }
 
-//void LoadField(const std::string &path)
-//{
-//    //std::cout<<"Loading Field"<<path.c_str()<<std::endl;
-//    has_cross_field=ReadField(VertPos,Connectivity,path,VertCurv,FaceCurv);
-//    if (VertCurv.size()==0)
-//    {
-//        SetVertCrossFromFace(VertPos,Connectivity,VertNormals,FaceCurv,VertCurv);
-//        InitCrossFieldQualityAsAnisotropy<ScalarType>(VertCurv);
-//    }
-//    if (FaceCurv.size()==0)
-//    {
-//        SetFaceCrossVectorFromVert(Connectivity,FaceNormals,VertCurv,FaceCurv);
-//        InitCrossFieldQualityAsAnisotropy<ScalarType>(FaceCurv);
-//    }
-//    if (has_cross_field)
-//    {
-//        std::cout<<"Loaded Field"<<std::endl;
-//        showCross=true;
-//        showSing=true;
+void LoadField(const std::string &path)
+{
+    //std::cout<<"Loading Field"<<path.c_str()<<std::endl;
+    has_cross_field=ReadField(VertPos,Connectivity,path,VertCurv,FaceCurv);
+    if (VertCurv.size()==0)
+    {
+        SetVertCrossFromFace(VertPos,Connectivity,VertNormals,FaceCurv,VertCurv);
+        InitCrossFieldQualityAsAnisotropy<ScalarType>(VertCurv);
+    }
+    if (FaceCurv.size()==0)
+    {
+        SetFaceCrossVectorFromVert(Connectivity,FaceNormals,VertCurv,FaceCurv);
+        InitCrossFieldQualityAsAnisotropy<ScalarType>(FaceCurv);
+    }
+    if (has_cross_field)
+    {
+        std::cout<<"Loaded Field"<<std::endl;
+        showCross=true;
+        showSing=true;
 
-//        Field::CrossF<ScalarType>::getMinMaxQ(FaceCurv,minQCrossVert,maxQCrossVert);
-//        GetFaceSingularities(FaceCurv,VertPos,Connectivity,NextF,NextE,SingIndex,SingValue);
-//        PatchM.SetSingularities(SingIndex,SingValue);
-//    }
-//    else
-//        std::cout<<"Field not loaded"<<std::endl;
-//}
+        Field::CrossF<ScalarType>::getMinMaxQ(FaceCurv,minQCrossVert,maxQCrossVert);
+        GetFaceSingularities(FaceCurv,VertPos,Connectivity,NextF,NextE,SingIndex,SingValue);
+        PatchM.SetSingularities(SingIndex,SingValue);
+    }
+    else
+        std::cout<<"Field not loaded"<<std::endl;
+}
 
 static void glfw_error_callback(int error, const char* description)
 {
@@ -1007,9 +1007,13 @@ int main(int argc, char *argv[])
     PathMesh=std::string(argv[1]);
     LoadMesh(PathMesh);
     ProjectName=RemoveExtension(PathMesh);
-//    PathField=std::string(argv[2]);
-//    LoadField(PathField);
-    
+
+    if (argc==3)
+    {
+        PathField=std::string(argv[2]);
+        LoadField(PathField);
+    }
+
     InitGLFW_Window();
 
     InitIMGui();
