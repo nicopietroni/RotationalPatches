@@ -145,3 +145,7 @@ window cmamkeList.txt
 .qtc_clangd/compile_commands.json
 build/CMakeFiles/rot_symm_deco.dir/compiler_depend.internal
 rotational_symmetry.pro.user
+*.o
+*.d
+.vscode/settings.json
+.vscode/c_cpp_properties.json

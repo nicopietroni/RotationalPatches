@@ -37,32 +37,40 @@
 #include <cross_field_functions.h>
 #include <smooth_cross_field.h>
 
-GLFWwindow* window;
+// #include "rotosymmetry_decomposition_conditions.h"
+// #include "cubic_b_spline.h"
+// #include "spline_curve_fitting.h"
+#include "rotational_patch_include/rotosymmetry_decomposition_conditions.h"
+#include "rotational_patch_include/GL_rotosymmetry.h"
+//
+
+GLFWwindow *window;
 std::string PathMesh;
 std::string PathField;
 std::string ProjectName;
 UI::OrbitBall trackball;
 ImVec4 clear_color = ImVec4(1.0f, 1.0f, 1.0f, 1.00f);
-//ImVec4 mesh_color = ImVec4(0.79f, 0.9f, 0.87f, 1.00f);
-float line_thick=1.f;
+// ImVec4 mesh_color = ImVec4(0.79f, 0.9f, 0.87f, 1.00f);
+float line_thick = 1.f;
 int selected_rend_item = 5;
 
-bool DrawInitalPos=false;
-bool DrawCandidates=false;
+bool DrawInitalPos = false;
+// bool DrawCandidates=false;
 
-bool DrawSamplesPaths=false;
-
-
-bool showMesh=true;
-bool showCross=true;
-bool showSing=true;
-bool has_graph=false;
-bool has_init_patches=false;
-bool DrawTangentNode=false;
-bool DrawExitNode=false;
-bool DrawCorners=false;
-bool DrawSides=false;
-
+bool DrawSamplesPaths = false;
+int DrawPatch = -1;
+bool DrawPath = true;
+bool showMesh = true;
+bool showCross = true;
+bool showSing = true;
+bool has_graph = false;
+bool has_init_patches = false;
+// bool DrawTangentNode=false;
+// bool DrawExitNode=false;
+bool DrawCorners = false;
+// bool DrawSides=false;
+bool DrawRotSymmPatches = true;
+bool DrawDualPatches = true;
 // [Win32] Our example includes a copy of glfw3.lib pre-compiled with VS2010 to maximize ease of testing and compatibility with old VS compilers.
 // To link with VS2010-era libraries, VS2015+ requires linking with legacy_stdio_definitions.lib, which we do using this pragma.
 // Your own project should not be affected, as you are likely to link with a newer binary of GLFW that is adequate for your version of Visual Studio.
@@ -72,86 +80,94 @@ bool DrawSides=false;
 
 typedef double ScalarType;
 
-//MESH DATA
-bool loadedMesh=false;
-std::vector<Geo::Point3<ScalarType > > VertPos;
-std::vector<std::vector<int> > Connectivity;
-std::vector<Geo::Point3<ScalarType> > FaceNormals;
-std::vector<Geo::Point3<ScalarType> > VertNormals;
-std::vector<std::vector<int> > NextF,NextE;
+// MESH DATA
+bool loadedMesh = false;
+std::vector<Geo::Point3<ScalarType>> VertPos;
+std::vector<std::vector<int>> Connectivity;
+std::vector<Geo::Point3<ScalarType>> FaceNormals;
+std::vector<Geo::Point3<ScalarType>> VertNormals;
+std::vector<std::vector<int>> NextF, NextE;
 Geo::Box3<ScalarType> MeshBox;
 
-//FIELD DATA
-std::vector<Field::CrossF<ScalarType> > VertCurv;
-std::vector<Field::CrossF<ScalarType> > FaceCurv;
-bool has_cross_field=false;
-ScalarType minQCrossVert,maxQCrossVert;
-std::vector<int> SingIndex,SingValue;
+// FIELD DATA
+std::vector<Field::CrossF<ScalarType>> VertCurv;
+std::vector<Field::CrossF<ScalarType>> FaceCurv;
+bool has_cross_field = false;
+ScalarType minQCrossVert, maxQCrossVert;
+std::vector<int> SingIndex, SingValue;
 
 Geo::TracingGraph<ScalarType> TGraph(Geo::GT_CrossField);
 
-float drift_penalty=100.f;
-float maxAngle=45.f;
-int diffuse_step=1;
-int smooth_steps=10;
-int CurrN=0;
-int OldN=-1;
-//std::vector<int> PathN;
+float drift_penalty = 100.f;
+float maxAngle = 45.f;
+int diffuse_step = 1;
+int smooth_steps = 10;
+int CurrN = 0;
+int OldN = -1;
+// std::vector<int> PathN;
 
-Geo::CrossPathSampling<ScalarType> PathSampl(VertPos,Connectivity,TGraph,VertCurv,SingIndex,SingValue);
+Geo::CrossPathSampling<ScalarType> PathSampl(VertPos, Connectivity, TGraph, VertCurv, SingIndex, SingValue);
 
-std::vector<Geo::Point3<ScalarType> > PathColors;
+std::vector<Geo::Point3<ScalarType>> PathColors;
 
-std::vector<Geo::Point3<ScalarType> > FaceCol;
-Geo::PatchManaging<ScalarType> PatchM(VertPos,Connectivity,TGraph,PathSampl.SelectedPaths);
+std::vector<Geo::Point3<ScalarType>> FaceCol;
+Geo::PatchManaging<ScalarType> PatchM(VertPos, Connectivity, VertCurv, TGraph, PathSampl.SelectedPaths);
 
-int CurrCol=0;
-int OldCol=CurrCol;
+int CurrCol = 0;
+int OldCol = CurrCol;
 
 Geo::Point3<ScalarType> mesh_color(0.79, 0.9, 0.87);
 
-Geo::PatchDecomposer<ScalarType> PDeco(PatchM,PathSampl,VertCurv,FaceCurv);
+Geo::PatchDecomposer<ScalarType> PDeco(PatchM, PathSampl, VertCurv, FaceCurv);
 
-std::vector<Geo::Point3<ScalarType> > SidesMidP;
-//for debugging the marked parts
-//std::vector<int> MarkedV;
+std::vector<Geo::Point3<ScalarType>> SidesMidP;
+// for debugging the marked parts
+// std::vector<int> MarkedV;
 
-int failed_trace=0;
-int tested_trace=0;
+int failed_trace = 0;
+int tested_trace = 0;
 
-bool single_boundary_cond=true;
-bool disk_like_cond=true;
-bool single_sing_cond=false;
-bool match_sing_cond=true;
-bool use_uv=false;
-bool isometric_uv=false;
-bool conformal_uv=false;
-ScalarType max_uvDist=0.05;
+bool single_boundary_cond = true;
+bool disk_like_cond = true;
+bool rot_symm_cond = true;
+// bool single_sing_cond=false;
+// bool match_sing_cond=true;
+// bool use_uv=false;
+// bool isometric_uv=false;
+// bool conformal_uv=false;
+// ScalarType max_uvDist=0.05;
 
-int MinSides=3;
-int MaxSides=6;
-ScalarType CCability=0;
+// int MinSides=3;
+// int MaxSides=6;
+// ScalarType CCability=0;
 
-bool old_single_boundary_cond=single_boundary_cond;
-bool old_disk_like_cond=disk_like_cond;
-bool old_single_sing_cond=single_sing_cond;
-bool old_match_sing_cond=match_sing_cond;
-bool old_isometric_uv=isometric_uv;
-bool old_conformal_uv=conformal_uv;
-ScalarType old_max_uvDist=max_uvDist;
+Geo::SingleBoundaryCondition<ScalarType> BCond;
+Geo::DiskLikeCondition<ScalarType> DlikeCond;
+RotSymmetryCondition<ScalarType> RotSymmCond(VertPos, Connectivity);
 
-int old_MinSides=MinSides;
-int old_MaxSides=MaxSides;
-ScalarType old_CCability=CCability;
+bool old_single_boundary_cond = single_boundary_cond;
+bool old_disk_like_cond = disk_like_cond;
+bool old_rot_symm_cond = rot_symm_cond;
+ScalarType old_SymmErr = RotSymmCond.MaxErr;
+// bool old_single_sing_cond=single_sing_cond;
+// bool old_match_sing_cond=match_sing_cond;
+// bool old_isometric_uv=isometric_uv;
+// bool old_conformal_uv=conformal_uv;
+// ScalarType old_max_uvDist=max_uvDist;
+
+// int old_MinSides=MinSides;
+// int old_MaxSides=MaxSides;
+// ScalarType old_CCability=CCability;
 
 void UpdateColor()
 {
-    bool has_uv=false;
+    bool has_uv = false;
     std::vector<ScalarType> FaceVal;
 
-    switch(CurrCol) {
+    switch (CurrCol)
+    {
     case 0:
-        FaceCol=std::vector<Geo::Point3<ScalarType> >(Connectivity.size(),mesh_color);
+        FaceCol = std::vector<Geo::Point3<ScalarType>>(Connectivity.size(), mesh_color);
         break;
     case 1:
         PatchM.GetColorFaceByPatch(FaceCol);
@@ -163,63 +179,57 @@ void UpdateColor()
         PatchM.GetColorByValence(FaceCol);
         break;
     case 4:
-        PatchM.GetColorByMatchSingularity(FaceCol);
-        break;
-    case 5:
         PDeco.GetColorBySolvedPatches(FaceCol);
         break;
-    case 6:
-        has_uv=PDeco.GetConditionPerFaceScalar(FaceVal,std::string("uv_distortion"));
-        if (has_uv)
-        {
-            Geo::GetColorByScalar<ScalarType>(FaceVal,max_uvDist,0,FaceCol);
-        }
-        break;
     default:
-        FaceCol=std::vector<Geo::Point3<ScalarType> >(Connectivity.size(),mesh_color);
+        FaceCol = std::vector<Geo::Point3<ScalarType>>(Connectivity.size(), mesh_color);
         // code block
     }
 }
 
 void InitGraph()
 {
-    Field::CrossF<ScalarType>::getMinMaxQ(FaceCurv,minQCrossVert,maxQCrossVert);
-    GetFaceSingularities(FaceCurv,VertPos,Connectivity,NextF,NextE,SingIndex,SingValue);
-    PatchM.SetSingularities(SingIndex,SingValue);
+    Field::CrossF<ScalarType>::getMinMaxQ(FaceCurv, minQCrossVert, maxQCrossVert);
+    GetFaceSingularities(FaceCurv, VertPos, Connectivity, NextF, NextE, SingIndex, SingValue);
+    PatchM.SetSingularities(SingIndex, SingValue);
 
-    Geo::TragingGraphFunctions<ScalarType>::InitFromVertCrossField(TGraph,VertPos,Connectivity,VertCurv,
-                                                                   drift_penalty,maxAngle,diffuse_step);
+    Geo::TragingGraphFunctions<ScalarType>::InitFromVertCrossField(TGraph, VertPos, Connectivity, VertCurv,
+                                                                   drift_penalty, maxAngle, diffuse_step);
     TGraph.DeSelectAll(0);
-    TGraph.SelectNoteType(Geo::ExitDomain,0);
-    TGraph.SelectNoteType(Geo::TangentDomain,0);
+    TGraph.SelectNoteType(Geo::ExitDomain, 0);
+    TGraph.SelectNoteType(Geo::TangentDomain, 0);
 }
 
 bool UpdateConditions()
 {
-    bool has_changed=false;
-    has_changed|=old_single_boundary_cond!=single_boundary_cond;
-    has_changed|=old_disk_like_cond!=disk_like_cond;
-    has_changed|=old_single_sing_cond!=single_sing_cond;
-    has_changed|=old_match_sing_cond!=match_sing_cond;
+    bool has_changed = false;
+    has_changed |= old_single_boundary_cond != single_boundary_cond;
+    has_changed |= old_disk_like_cond != disk_like_cond;
+    has_changed |= old_rot_symm_cond != rot_symm_cond;
+    has_changed |= old_SymmErr != RotSymmCond.MaxErr;
+    // has_changed|=old_single_sing_cond!=single_sing_cond;
+    // has_changed|=old_match_sing_cond!=match_sing_cond;
 
-    has_changed|=old_MinSides!=MinSides;
-    has_changed|=old_MaxSides!=MaxSides;
-    has_changed|=old_CCability!=CCability;
-    has_changed|=isometric_uv!=old_isometric_uv;
-    has_changed|=conformal_uv!=old_conformal_uv;
-    has_changed|=max_uvDist!=old_max_uvDist;
+    // has_changed|=old_MinSides!=MinSides;
+    // has_changed|=old_MaxSides!=MaxSides;
+    // has_changed|=old_CCability!=CCability;
+    // has_changed|=isometric_uv!=old_isometric_uv;
+    // has_changed|=conformal_uv!=old_conformal_uv;
+    // has_changed|=max_uvDist!=old_max_uvDist;
 
-    old_single_boundary_cond=single_boundary_cond;
-    old_disk_like_cond=disk_like_cond;
-    old_single_sing_cond=single_sing_cond;
-    old_match_sing_cond=match_sing_cond;
-    old_MinSides=MinSides;
-    old_MaxSides=MaxSides;
-    old_CCability=CCability;
+    old_single_boundary_cond = single_boundary_cond;
+    old_disk_like_cond = disk_like_cond;
+    old_rot_symm_cond = rot_symm_cond;
+    old_SymmErr = RotSymmCond.MaxErr;
+    // old_single_sing_cond=single_sing_cond;
+    // old_match_sing_cond=match_sing_cond;
+    // old_MinSides=MinSides;
+    // old_MaxSides=MaxSides;
+    // old_CCability=CCability;
 
-    old_isometric_uv=isometric_uv;
-    old_conformal_uv=conformal_uv;
-    old_max_uvDist=max_uvDist;
+    // old_isometric_uv=isometric_uv;
+    // old_conformal_uv=conformal_uv;
+    // old_max_uvDist=max_uvDist;
 
     return has_changed;
 }
@@ -228,45 +238,31 @@ void InitConditions()
 {
     PDeco.ClearConditions();
     if (single_boundary_cond)
-        PDeco.AddCondition(new Geo::SingleBoundaryCondition<ScalarType>());
+        PDeco.AddCondition(&BCond);
     if (disk_like_cond)
-        PDeco.AddCondition(new Geo::DiskLikeCondition<ScalarType>());
-    if (single_sing_cond)
-        PDeco.AddCondition(new Geo::SingleSingularityCondition<ScalarType>());
-    if (match_sing_cond)
-        PDeco.AddCondition(new Geo::MathchSingularityCondition<ScalarType>());
-    if ((MinSides>0)||(MaxSides>0))
-    {
-        PDeco.AddCondition(new Geo::NumSidesCondition<ScalarType>());
-    }
-    if (CCability>=1)
-    {
-        ScalarType AvVAl=AvgEdgeLen(VertPos,Connectivity);
-        PDeco.AddCondition(new Geo::CCabilityCondition<ScalarType>(AvVAl));
-    }
-    if (isometric_uv)
-    {
-        Geo::UVCondition<ScalarType>::UVType uv_type=Geo::UVCondition<ScalarType>::UVArap;
-        Geo::UVDistortion<ScalarType>::DistType dist_type=Geo::UVDistortion<ScalarType>::EdgeDist;
-        PDeco.AddCondition(new Geo::UVCondition<ScalarType>(uv_type,dist_type,max_uvDist));
-    }
-    if (conformal_uv)
-    {
-        Geo::UVCondition<ScalarType>::UVType uv_type=Geo::UVCondition<ScalarType>::UVLSqConformal;
-        Geo::UVDistortion<ScalarType>::DistType dist_type=Geo::UVDistortion<ScalarType>::AngleDist;
-        PDeco.AddCondition(new Geo::UVCondition<ScalarType>(uv_type,dist_type,max_uvDist));
-    }
+        PDeco.AddCondition(&DlikeCond);
+    if (rot_symm_cond)
+        PDeco.AddCondition(&RotSymmCond);
+
+    PDeco.UpdateAllUnsolvedPatches();
 }
 
 void InitTracing()
 {
-    //PathN.clear();
+    // PathN.clear();
     PathSampl.Init();
+    PathSampl.SampleCandidates();
 }
 
-void AddAllPaths(bool upd_patches=true)
+void SampleCandidatePaths()
 {
-    //auto start = std::chrono::high_resolution_clock::now();
+    // PathN.clear();
+    PathSampl.SampleCandidates();
+}
+
+void AddAllPaths(bool upd_patches = true)
+{
+    // auto start = std::chrono::high_resolution_clock::now();
     PathSampl.InsertAllPaths();
     //    auto end = std::chrono::high_resolution_clock::now();
     //    // Calculate the elapsed time
@@ -282,7 +278,7 @@ void AddAllPaths(bool upd_patches=true)
     {
         PatchM.Update(UpdatedPatches);
         PDeco.UpdateAllUnsolvedPatches();
-        CurrCol=1;
+        CurrCol = 1;
         UpdateColor();
     }
 }
@@ -290,29 +286,30 @@ void AddAllPaths(bool upd_patches=true)
 void SmoothPaths()
 {
     Geo::Local_Param_Smooth<ScalarType>::UVSmoothParam UVP;
-    std::vector<std::vector<int> > VertPaths;
+    std::vector<std::vector<int>> VertPaths;
     PathSampl.GetVertexSelectedPaths(VertPaths);
 
-    for (size_t i=0;i<VertPaths.size();i++)
+    for (size_t i = 0; i < VertPaths.size(); i++)
     {
-        if (VertPaths[i].size()==0)continue;
-        for (int j=0;j<(int)VertPaths[i].size()-1;j++)
+        if (VertPaths[i].size() == 0)
+            continue;
+        for (int j = 0; j < (int)VertPaths[i].size() - 1; j++)
         {
-            int IndexV0=VertPaths[i][j];
-            int IndexV1=VertPaths[i][j+1];
-            std::pair<int,int> key(std::min(IndexV0,IndexV1),
-                                   std::max(IndexV0,IndexV1));
+            int IndexV0 = VertPaths[i][j];
+            int IndexV1 = VertPaths[i][j + 1];
+            std::pair<int, int> key(std::min(IndexV0, IndexV1),
+                                    std::max(IndexV0, IndexV1));
             UVP.FeatureLines.push_back(key);
         }
     }
-    UVP.Steps=smooth_steps;
-    Geo::Local_Param_Smooth<ScalarType>::Smooth(VertPos,Connectivity,UVP);
+    UVP.Steps = smooth_steps;
+    Geo::Local_Param_Smooth<ScalarType>::Smooth(VertPos, Connectivity, UVP);
 
-//    //update cross F poistion
-//    for (size_t i=0;i<VertCurv.size();i++)
-//        VertCurv[i].Pos=VertPos[i];
+    //    //update cross F poistion
+    //    for (size_t i=0;i<VertCurv.size();i++)
+    //        VertCurv[i].Pos=VertPos[i];
 
-    AdaptFieldToMesh(VertPos,Connectivity,VertCurv,FaceCurv);
+    AdaptFieldToMesh(VertPos, Connectivity, VertCurv, FaceCurv);
 
     PatchM.UpdateSubPatchPos();
     PatchM.InitVisualCornersEdges();
@@ -383,77 +380,78 @@ void BatchProcess()
     //    std::cout << "* Smooth Patches: " << elapsed_seconds5  <<std::endl;
 }
 
-
 void LoadMesh(const std::string &path)
 {
     //    oss<<"Loading "<<path.c_str()<<std::endl;
-    loadedMesh=LoadOBJ(path,VertPos,Connectivity,true);
+    loadedMesh = LoadOBJ(path, VertPos, Connectivity, true);
     if (loadedMesh)
     {
-        std::cout<<"Loaded "<<Connectivity.size()<<" faces "<<VertPos.size()<<" vertices"<<std::endl;
+        std::cout << "Loaded " << Connectivity.size() << " faces " << VertPos.size() << " vertices" << std::endl;
         MeshBox.Init(VertPos);
-        ComputeNormals(VertPos,Connectivity,FaceNormals,VertNormals);
-        Geo::getFFAdjacency(Connectivity,NextF,NextE);
+        ComputeNormals(VertPos, Connectivity, FaceNormals, VertNormals);
+        Geo::getFFAdjacency(Connectivity, NextF, NextE);
 
-        //std::cout<<"FNorm 0 "<<FaceNormals.size()<<std::endl;
+        // std::cout<<"FNorm 0 "<<FaceNormals.size()<<std::endl;
     }
     else
-        std::cout<<"Mesh not loaded"<<std::endl;
+        std::cout << "Mesh not loaded" << std::endl;
 
     UpdateColor();
 }
 
 void LoadField(const std::string &path)
 {
-    //std::cout<<"Loading Field"<<path.c_str()<<std::endl;
-    has_cross_field=ReadField(VertPos,Connectivity,path,VertCurv,FaceCurv);
-    if (VertCurv.size()==0)
+    // std::cout<<"Loading Field"<<path.c_str()<<std::endl;
+    has_cross_field = ReadField(VertPos, Connectivity, path, VertCurv, FaceCurv);
+    if (VertCurv.size() == 0)
     {
-        SetVertCrossFromFace(VertPos,Connectivity,VertNormals,FaceCurv,VertCurv);
+        SetVertCrossFromFace(VertPos, Connectivity, VertNormals, FaceCurv, VertCurv);
         InitCrossFieldQualityAsAnisotropy<ScalarType>(VertCurv);
     }
-    if (FaceCurv.size()==0)
+    if (FaceCurv.size() == 0)
     {
-        SetFaceCrossVectorFromVert(Connectivity,FaceNormals,VertCurv,FaceCurv);
+        SetFaceCrossVectorFromVert(Connectivity, FaceNormals, VertCurv, FaceCurv);
         InitCrossFieldQualityAsAnisotropy<ScalarType>(FaceCurv);
     }
     if (has_cross_field)
     {
-        std::cout<<"Loaded Field"<<std::endl;
-        showCross=true;
-        showSing=true;
+        std::cout << "Loaded Field" << std::endl;
+        showCross = true;
+        showSing = true;
 
-        Field::CrossF<ScalarType>::getMinMaxQ(FaceCurv,minQCrossVert,maxQCrossVert);
-        GetFaceSingularities(FaceCurv,VertPos,Connectivity,NextF,NextE,SingIndex,SingValue);
-        PatchM.SetSingularities(SingIndex,SingValue);
+        Field::CrossF<ScalarType>::getMinMaxQ(FaceCurv, minQCrossVert, maxQCrossVert);
+        GetFaceSingularities(FaceCurv, VertPos, Connectivity, NextF, NextE, SingIndex, SingValue);
+        PatchM.SetSingularities(SingIndex, SingValue);
     }
     else
-        std::cout<<"Field not loaded"<<std::endl;
+        std::cout << "Field not loaded" << std::endl;
 }
 
-static void glfw_error_callback(int error, const char* description)
+static void glfw_error_callback(int error, const char *description)
 {
     fprintf(stderr, "Glfw Error %d: %s\n", error, description);
 }
 
-static void cursor_position_callback(GLFWwindow* window, double xpos, double ypos)
+static void cursor_position_callback(GLFWwindow *window, double xpos, double ypos)
 {
-    if(ImGui::GetIO().WantCaptureMouse) return;
-    
+    if (ImGui::GetIO().WantCaptureMouse)
+        return;
+
     int display_w, display_h;
     glfwGetFramebufferSize(window, &display_w, &display_h);
     float xscale, yscale;
     glfwGetWindowContentScale(window, &xscale, &yscale);
-    xpos*=xscale;
-    ypos*=yscale;
-    ypos=(display_h)-ypos;
-    trackball.MouseMove((int)xpos,(int)ypos);
+    xpos *= xscale;
+    ypos *= yscale;
+    ypos = (display_h)-ypos;
+    trackball.MouseMove((int)xpos, (int)ypos);
 }
 
-void mouse_button_callback(GLFWwindow* window, int button, int action, int mods)
+void mouse_button_callback(GLFWwindow *window, int button, int action, int mods)
 {
     (void)mods;
-    if(ImGui::GetIO().WantCaptureMouse) return;
+    if (ImGui::GetIO().WantCaptureMouse)
+        return;
 
     int display_w, display_h;
     glfwGetFramebufferSize(window, &display_w, &display_h);
@@ -461,26 +459,25 @@ void mouse_button_callback(GLFWwindow* window, int button, int action, int mods)
     glfwGetWindowContentScale(window, &xscale, &yscale);
     double xpos, ypos;
     glfwGetCursorPos(window, &xpos, &ypos);
-    xpos*=xscale;
-    ypos*=yscale;
-    ypos=(display_h)-ypos;
+    xpos *= xscale;
+    ypos *= yscale;
+    ypos = (display_h)-ypos;
 
     if (button == GLFW_MOUSE_BUTTON_LEFT && action == GLFW_PRESS)
-        trackball.MouseDown((int)xpos,(int)ypos,UI::OrbitBall::BUTTON_LEFT);
+        trackball.MouseDown((int)xpos, (int)ypos, UI::OrbitBall::BUTTON_LEFT);
 
     if (button == GLFW_MOUSE_BUTTON_LEFT && action == GLFW_RELEASE)
-        trackball.MouseUp((int)xpos,(int)ypos,UI::OrbitBall::BUTTON_LEFT);
-
+        trackball.MouseUp((int)xpos, (int)ypos, UI::OrbitBall::BUTTON_LEFT);
 }
 
-void scroll_callback(GLFWwindow* window, double xoffset, double yoffset)
+void scroll_callback(GLFWwindow *window, double xoffset, double yoffset)
 {
     (void)window;
     (void)xoffset;
     trackball.MouseWheel(yoffset);
 }
 
-void key_callback(GLFWwindow* window, int key, int scancode, int action, int mods)
+void key_callback(GLFWwindow *window, int key, int scancode, int action, int mods)
 {
     (void)window;
     (void)scancode;
@@ -492,22 +489,21 @@ void key_callback(GLFWwindow* window, int key, int scancode, int action, int mod
         trackball.ButtonUp(UI::OrbitBall::KEY_CTRL);
 }
 
-
 void InitGLFW_Window()
 {
     if (!glfwInit())
     {
-        //std::cout<<"Error Initializing GLFW"<<std::endl;
+        // std::cout<<"Error Initializing GLFW"<<std::endl;
         exit(0);
     }
-    //return 1;
+    // return 1;
 
     window = glfwCreateWindow(1280, 720, "Dear ImGui GLFW+OpenGL2 example", NULL, NULL);
     // if (window == NULL)
     //     return 1;
     if (window == NULL)
     {
-        //std::cout<<"Error Initializing GLFW Window"<<std::endl;
+        // std::cout<<"Error Initializing GLFW Window"<<std::endl;
         exit(0);
     }
 
@@ -527,8 +523,9 @@ void InitIMGui()
     // Setup Dear ImGui context
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
-    ImGuiIO& io = ImGui::GetIO(); (void)io;
-    //io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;     // Enable Keyboard Controls
+    ImGuiIO &io = ImGui::GetIO();
+    (void)io;
+    // io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;     // Enable Keyboard Controls
 
     // Setup Dear ImGui style
     ImGui::StyleColorsClassic();
@@ -538,78 +535,77 @@ void InitIMGui()
     ImGui_ImplOpenGL2_Init();
 }
 
-int Nring=3;
+int Nring = 3;
 
 SmoothParam<ScalarType> SParam;
-float GlobalSmoothVal=SParam.GlobalSmoothVal;
+float GlobalSmoothVal = SParam.GlobalSmoothVal;
 
 void InitFieldByCurvature()
 {
-    ComputeCurvatureField<ScalarType>(VertPos,Connectivity,FaceNormals,VertNormals,VertCurv,FaceCurv,Nring);
-    Field::CrossF<ScalarType>::getMinMaxQ(VertCurv,minQCrossVert,maxQCrossVert);
-    GetFaceSingularities(FaceCurv,VertPos,Connectivity,NextF,NextE,SingIndex,SingValue);
+    ComputeCurvatureField<ScalarType>(VertPos, Connectivity, FaceNormals, VertNormals, VertCurv, FaceCurv, Nring);
+    Field::CrossF<ScalarType>::getMinMaxQ(VertCurv, minQCrossVert, maxQCrossVert);
+    GetFaceSingularities(FaceCurv, VertPos, Connectivity, NextF, NextE, SingIndex, SingValue);
 
-    has_cross_field=true;
+    has_cross_field = true;
 }
 
 void SmoothGlobal()
 {
-    if (!has_cross_field)return;
+    if (!has_cross_field)
+        return;
 
-    std::vector<Field::CrossF<ScalarType> > OldVCurv=VertCurv;
-    std::vector<Field::CrossF<ScalarType> > OldFCurv=FaceCurv;
+    std::vector<Field::CrossF<ScalarType>> OldVCurv = VertCurv;
+    std::vector<Field::CrossF<ScalarType>> OldFCurv = FaceCurv;
 
-    SmoothGlobalPolyvector(VertPos,Connectivity,FaceNormals,FaceCurv,SParam);
+    SmoothGlobalPolyvector(VertPos, Connectivity, FaceNormals, FaceCurv, SParam);
 
-    GetFaceSingularities(FaceCurv,VertPos,Connectivity,NextF,NextE,SingIndex,SingValue);
-    SetVertCrossFromFace(VertPos,Connectivity,VertNormals,FaceCurv,VertCurv);
+    GetFaceSingularities(FaceCurv, VertPos, Connectivity, NextF, NextE, SingIndex, SingValue);
+    SetVertCrossFromFace(VertPos, Connectivity, VertNormals, FaceCurv, VertCurv);
 
-    RedistributeAnisotropy<ScalarType>(OldVCurv,VertCurv);
-    RedistributeAnisotropy<ScalarType>(OldFCurv,FaceCurv);
+    RedistributeAnisotropy<ScalarType>(OldVCurv, VertCurv);
+    RedistributeAnisotropy<ScalarType>(OldFCurv, FaceCurv);
 
-    InitCrossFieldQualityAsAnisotropy<ScalarType>(VertCurv,0);
-    InitCrossFieldQualityAsAnisotropy<ScalarType>(FaceCurv,0);
-
+    InitCrossFieldQualityAsAnisotropy<ScalarType>(VertCurv, 0);
+    InitCrossFieldQualityAsAnisotropy<ScalarType>(FaceCurv, 0);
 }
 
 void SetFieldBar()
 {
-    ImGui::Begin("Field Smoothing",NULL,ImGuiWindowFlags_AlwaysAutoResize);       // Create a window called "Hello, world!" and append into it.
+    ImGui::Begin("Field Smoothing", NULL, ImGuiWindowFlags_AlwaysAutoResize); // Create a window called "Hello, world!" and append into it.
 
+    //    if (ImGui::RadioButton("Line F", lineF)) {
+    //        lineF = true;
+    //        crossF = false;
+    //        SParam.NDir=2;
+    //    }
+    //    ImGui::SameLine();
+    //    if (ImGui::RadioButton("Cross F", crossF)) {
+    //        lineF = false;
+    //        crossF = true;
+    //        SParam.NDir=4;
+    //    }
 
-//    if (ImGui::RadioButton("Line F", lineF)) {
-//        lineF = true;
-//        crossF = false;
-//        SParam.NDir=2;
-//    }
-//    ImGui::SameLine();
-//    if (ImGui::RadioButton("Cross F", crossF)) {
-//        lineF = false;
-//        crossF = true;
-//        SParam.NDir=4;
-//    }
-
-    ImGui::SliderInt("Ring",&Nring, 2, 5, "%d",ImGuiSliderFlags_AlwaysClamp);
+    ImGui::SliderInt("Ring", &Nring, 2, 5, "%d", ImGuiSliderFlags_AlwaysClamp);
     if (ImGui::Button("Init By Curvature"))
     {
-         if (loadedMesh)
+        if (loadedMesh)
             InitFieldByCurvature();
     }
 
-//    // Create a slider for the float value
-//    ImGui::SliderFloat("Top Fix", &TopIntevalFix, 0.0f, 0.3f);
-//    SParam.TopIntevalFix= (ScalarType) TopIntevalFix;
+    //    // Create a slider for the float value
+    //    ImGui::SliderFloat("Top Fix", &TopIntevalFix, 0.0f, 0.3f);
+    //    SParam.TopIntevalFix= (ScalarType) TopIntevalFix;
 
-//    //        ImGui::SliderFloat("Top Fix",&TopIntevalFix, 0, 0.3, "%2.f",ImGuiSliderFlags_AlwaysClamp);
-//    //        SParam.TopIntevalFix= (ScalarType) TopIntevalFix;
+    //    //        ImGui::SliderFloat("Top Fix",&TopIntevalFix, 0, 0.3, "%2.f",ImGuiSliderFlags_AlwaysClamp);
+    //    //        SParam.TopIntevalFix= (ScalarType) TopIntevalFix;
 
-    ImGui::SliderFloat("Smoothness",&GlobalSmoothVal, 50, 500, "%1.f",ImGuiSliderFlags_AlwaysClamp);
-    SParam.GlobalSmoothVal=GlobalSmoothVal;
+    ImGui::SliderFloat("Smoothness", &GlobalSmoothVal, 50, 500, "%1.f", ImGuiSliderFlags_AlwaysClamp);
+    SParam.GlobalSmoothVal = GlobalSmoothVal;
 
-//    if (ImGui::Button("Batch Process"))
-//    {
-//        BatchProcess();
-//    }
+    //    if (ImGui::Button("Batch Process"))
+    //    {
+    //        BatchProcess();
+    //    }
 
     if (has_cross_field)
     {
@@ -618,80 +614,151 @@ void SetFieldBar()
             if (loadedMesh)
                 SmoothGlobal();
         }
-        //ImGui::SameLine();
+        // ImGui::SameLine();
 
-//        if (ImGui::Button("Save Field"))
-//        {
-//            if (loadedMesh)
-//                SaveField();
-//        }
+        //        if (ImGui::Button("Save Field"))
+        //        {
+        //            if (loadedMesh)
+        //                SaveField();
+        //        }
     }
     ImGui::End();
 }
 
 void SetRenderBar()
 {
-    ImGui::Begin("Render",NULL,ImGuiWindowFlags_AlwaysAutoResize);       // Create a window called "Hello, world!" and append into it.
+    ImGui::Begin("Render", NULL, ImGuiWindowFlags_AlwaysAutoResize); // Create a window called "Hello, world!" and append into it.
 
     ImGui::Separator();
     ImGui::TextColored(ImVec4(1, 0, 1, 1), "DRAW MESH");
     ImGui::Checkbox("Draw Mesh", &showMesh);
     ImGui::Checkbox("Draw Cross", &showCross);
+    ImGui::Checkbox("Draw Paths", &DrawPath);
     ImGui::Checkbox("Draw Singularities", &showSing);
     ImGui::Checkbox("Draw Corners", &DrawCorners);
-    ImGui::Checkbox("Draw Sides", &DrawSides);
-    ImGui::Checkbox("Draw Candidates", &DrawCandidates);
+    ImGui::Checkbox("Draw Dual", &DrawDualPatches);
+    ImGui::Checkbox("Draw RotSymm", &DrawRotSymmPatches);
 
+    // ImGui::Checkbox("Draw Sides", &DrawSides);
+    // ImGui::Checkbox("Draw Candidates", &DrawCandidates);
 
     ImGui::Separator();
-    ImGui::TextColored(ImVec4(1, 0, 1, 1), "DRAW GRAPH");
-    ImGui::Checkbox("Draw Exit Node", &DrawExitNode);
-    ImGui::Checkbox("Draw Tangent Node", &DrawTangentNode);
+    ImGui::TextColored(ImVec4(1, 0, 1, 1), "DRAW ROT SYMM");
+    ImGui::Checkbox("Draw Symm Patches", &DrawRotSymmPatches);
+    ImGui::SetNextItemWidth(50);
+    ImGui::InputInt("Draw Patch", &DrawPatch);
+    DrawPatch = std::min(PatchM.NumPatches() - 1, DrawPatch);
+    // if (ImGui::Button("Export Patch"))
+    // {
+    //     WriteOBJ("exportPatch.obj",
+    //             PatchM.PData.SubPatchVertPos[DrawPatch],
+    //             PatchM.PData.SubPatchFaces[DrawPatch]);
+
+    // }
+    // ImGui::Checkbox("Draw Tangent Node", &DrawTangentNode);
+    // ImGui::TextColored(ImVec4(1, 0, 1, 1), "DRAW GRAPH");
+    // ImGui::Checkbox("Draw Exit Node", &DrawExitNode);
+    // ImGui::Checkbox("Draw Tangent Node", &DrawTangentNode);
     ImGui::TextColored(ImVec4(1, 0, 1, 1), "COLOR PATCHES");
-    static const char* itemsShape[] = { "Uniform",
-                                        "By Patch",
-                                        "if Disk",
-                                        "Valence",
-                                        "Match Sing",
-                                        "Unsolved",
-                                        "Uv Distortion"};
+    static const char *itemsShape[] = {"Uniform",
+                                       "By Patch",
+                                       "if Disk",
+                                       "Valence",
+                                       "Unsolved"};
     ImGui::SetNextItemWidth(100);
     ImGui::Combo("Color Patches", &CurrCol, itemsShape, IM_ARRAYSIZE(itemsShape));
-    if (CurrCol!=OldCol)
+    if (CurrCol != OldCol)
     {
         UpdateColor();
-        OldCol=CurrCol;
+        OldCol = CurrCol;
     }
     ImGui::End();
 }
 
+// RotSymmetryCondidionData<ScalarType> RotDataTest;
+
+// void RotTest()
+// {
+//     RotDataTest.Clear();
+//     RotDataTest.AllocateNew();
+//     //     Geo::Point3<ScalarType> pointP,AxisVector,maxminEigenValues;
+// 	// 	ScalarType error;
+// 	// 	std::vector<Geo::Point3<ScalarType>> VertRot;
+// 	// 	std::vector<std::vector<int>> FacesRot;
+
+//     //     std::vector<std::vector<Geo::Point3<ScalarType>>> PerPatchRotSymmFaceNorm;
+//     // std::vector<std::vector<Geo::Point3<ScalarType>>> PerPatchRotSymmVertNorm;
+//     // std::vector<ScalarType> PerPatchError;
+//     // std::vector<Geo::Point3<ScalarType> > PerPatchAnchorP;
+// 	// std::vector<Geo::Point3<ScalarType> > PerPatchAxisVector;
+// 	// std::vector<Geo::Point3<ScalarType> > PerPatchmaxminEigenValues;
+
+//     RotoSymmetry<ScalarType>::MeshToRotPatch(VertPos,
+//                                              Connectivity,
+//                                              RotDataTest.SymmPData[0].AnchorP,
+//                                              RotDataTest.SymmPData[0].AxisVector,
+//                                              RotDataTest.SymmPData[0].maxminEigenValues,
+//                                              RotDataTest.SymmPData[0].Error,
+//                                              RotDataTest.SymmPData[0].RotSymmPos3D,
+//                                              RotDataTest.SymmPData[0].RotSymmFaces);
+
+//     // WriteOBJ("testsym.obj",RotDataTest.SymmPData.PerPatchRotSymmPos3D[0],
+//     //                         RotDataTest.SymmPData.PerPatchRotSymmFaces[0]);
+
+//     RotDataTest.UpdateNormalBox(0);
+
+// }
+void SaveDualPatches()
+{
+    std::vector<std::vector<Geo::Point3<ScalarType>>> DualPatchVert;
+    std::vector<std::vector<std::vector<int>>> DualPatchFaces;
+    RotSymmCond.GetAllDualPatches(DualPatchVert,DualPatchFaces);
+
+    for (size_t i=0;i<DualPatchVert.size();i++)
+    {
+        std::string FinalMFilename = ProjectName;
+        std::string IDX=std::to_string(i);
+        FinalMFilename.append(IDX);
+        FinalMFilename.append("_dual.obj");
+        std::cout<<"Saving to:"<<FinalMFilename.c_str()<<std::endl;
+        WriteOBJ(FinalMFilename.c_str(),DualPatchVert[i],DualPatchFaces[i]);
+    }
+}
+
 void SetDecomposeBar()
 {
-    ImGui::Begin("Decompose",NULL,ImGuiWindowFlags_AlwaysAutoResize);       // Create a window called "Hello, world!" and append into it.
+    ImGui::Begin("Decompose", NULL, ImGuiWindowFlags_AlwaysAutoResize); // Create a window called "Hello, world!" and append into it.
+
+    // if (ImGui::Button("test rot"))
+    // {
+    //   RotTest();
+    // }
 
     ImGui::TextColored(ImVec4(1, 0, 1, 1), "INIT");
-    ImGui::SliderFloat("Drift",&drift_penalty, 0, 1000);
-    ImGui::SliderFloat("Max Angle",&maxAngle, 0, 90);
-    ImGui::InputInt("Diffuse Step",&diffuse_step);
+    ImGui::SliderFloat("Drift", &drift_penalty, 0, 1000);
+    ImGui::SliderFloat("Max Angle", &maxAngle, 0, 90);
+    ImGui::InputInt("Diffuse Step", &diffuse_step);
     if (ImGui::Button("Init Graph"))
     {
         InitGraph();
-        has_graph=true;
-        showCross=false;
+        has_graph = true;
+        showCross = false;
     }
-    if (!has_graph){
+    if (!has_graph)
+    {
         ImGui::End();
         return;
     }
 
-    ImGui::InputInt("Initial Sample",&PathSampl.NumSamples);
+    ImGui::InputInt("Initial Sample", &PathSampl.NumSamples);
     if (ImGui::Button("Init Tracing"))
     {
         InitTracing();
         InitPatches();
-        has_init_patches=true;
+        has_init_patches = true;
     }
-    if (!has_init_patches){
+    if (!has_init_patches)
+    {
         ImGui::End();
         return;
     }
@@ -708,59 +775,62 @@ void SetDecomposeBar()
     ImGui::Checkbox("Stop When Solved", &PDeco.stop_when_solved);
     ImGui::Checkbox("Dynamic Smooth", &PDeco.dynamic_smooth);
 
-
-    ImGui::TextColored(ImVec4(0, 0, 1, 1), "structure");
-    ImGui::Checkbox("Darts", &PDeco.allow_darts);
-    ImGui::SameLine();
-    ImGui::Checkbox("Concave", &PDeco.allow_concave);
+    // ImGui::TextColored(ImVec4(0, 0, 1, 1), "structure");
+    // ImGui::Checkbox("Darts", &PDeco.allow_darts);
+    // ImGui::SameLine();
+    // ImGui::Checkbox("Concave", &PDeco.allow_concave);
 
     ImGui::TextColored(ImVec4(0, 0, 1, 1), "topology");
     ImGui::Checkbox("1 Boundary", &single_boundary_cond);
     ImGui::SameLine();
     ImGui::Checkbox("Disk Like", &disk_like_cond);
+    ImGui::Checkbox("Roto Symmetry", &rot_symm_cond);
+    float MaxErr = RotSymmCond.MaxErr;
+    ImGui::InputFloat("RotoSymm Error", &MaxErr);
+    RotSymmCond.MaxErr = (ScalarType)MaxErr;
 
-    ImGui::TextColored(ImVec4(0, 0, 1, 1), "singularity");
-    ImGui::Checkbox("1 Sing Patch", &single_sing_cond);
-    ImGui::SameLine();
-    ImGui::Checkbox("Sing Match", &match_sing_cond);
+    // ImGui::TextColored(ImVec4(0, 0, 1, 1), "singularity");
+    // ImGui::Checkbox("1 Sing Patch", &single_sing_cond);
+    // ImGui::SameLine();
+    // ImGui::Checkbox("Sing Match", &match_sing_cond);
 
-    ImGui::TextColored(ImVec4(0, 0, 1, 1), "sides");
-    ImGui::SetNextItemWidth(50);
-    ImGui::InputInt("Min Sides",&MinSides,0);
-    ImGui::SameLine();
-    ImGui::SetNextItemWidth(50);
-    ImGui::InputInt("Max Sides",&MaxSides,0);
+    // ImGui::TextColored(ImVec4(0, 0, 1, 1), "sides");
+    // ImGui::SetNextItemWidth(50);
+    // ImGui::InputInt("Min Sides",&MinSides,0);
+    // ImGui::SameLine();
+    // ImGui::SetNextItemWidth(50);
+    // ImGui::InputInt("Max Sides",&MaxSides,0);
 
-    ImGui::TextColored(ImVec4(0, 0, 1, 1), "shape");
-    ImGui::SetNextItemWidth(100);
-    float CCAbilityf=CCability;
-    ImGui::InputFloat("CC Ability", &CCAbilityf);
-    CCability=(ScalarType)CCAbilityf;
+    // ImGui::TextColored(ImVec4(0, 0, 1, 1), "shape");
+    // ImGui::SetNextItemWidth(100);
+    // float CCAbilityf=CCability;
+    // ImGui::InputFloat("CC Ability", &CCAbilityf);
+    // CCability=(ScalarType)CCAbilityf;
 
-    ImGui::TextColored(ImVec4(0, 0, 1, 1), "UV");
+    // ImGui::TextColored(ImVec4(0, 0, 1, 1), "UV");
 
-    // Use ImGui::RadioButton for each option
-    ImGui::Checkbox("UV", &use_uv);
-    if (!use_uv)
-    {
-        isometric_uv=false;
-        conformal_uv=false;
-    }
-    ImGui::SameLine();
-    if (ImGui::RadioButton("Isometric", isometric_uv)) {
-        isometric_uv = true;
-        conformal_uv = false;
-    }
-    ImGui::SameLine();
-    if (ImGui::RadioButton("Conformal", conformal_uv)) {
-        isometric_uv = false;
-        conformal_uv = true;
-    }
+    // // Use ImGui::RadioButton for each option
+    // ImGui::Checkbox("UV", &use_uv);
+    // if (!use_uv)
+    // {
+    //     isometric_uv=false;
+    //     conformal_uv=false;
+    // }
+    // ImGui::SameLine();
+    // if (ImGui::RadioButton("Isometric", isometric_uv)) {
+    //     isometric_uv = true;
+    //     conformal_uv = false;
+    // }
+    // ImGui::SameLine();
+    // if (ImGui::RadioButton("Conformal", conformal_uv)) {
+    //     isometric_uv = false;
+    //     conformal_uv = true;
+    // }
 
-    float max_uvDistf=max_uvDist;
-    ImGui::SetNextItemWidth(100);
-    ImGui::InputFloat("Max UV Distortion", &max_uvDistf);
-    max_uvDist=max_uvDistf;
+    // float max_uvDistf=max_uvDist;
+    // ImGui::SetNextItemWidth(100);
+    // ImGui::InputFloat("Max UV Distortion", &max_uvDistf);
+    // max_uvDist=max_uvDistf;
 
     //    ImGui::SetNextItemWidth(100);
     //    float CCAbilityf=CCability;
@@ -773,8 +843,7 @@ void SetDecomposeBar()
     //    ImGui::InputFloat("CC Ability", &CCAbilityf);
     //    CCability=(ScalarType)CCAbilityf;
 
-
-    bool needUpdate=UpdateConditions();
+    bool needUpdate = UpdateConditions();
     if (needUpdate)
         InitConditions();
     //    if (ImGui::Button("Add One"))
@@ -793,9 +862,9 @@ void SetDecomposeBar()
 
     if (ImGui::Button("Add Next"))
     {
-        bool terminated=false;
-        bool solved=false;
-        PDeco.AddNext(solved,terminated);
+        bool terminated = false;
+        bool solved = false;
+        PDeco.AddNext(solved, terminated);
 
         PathColors.resize(PathSampl.SelectedPaths.size());
         Geo::ScatterColor<ScalarType>(PathColors);
@@ -828,30 +897,30 @@ void SetDecomposeBar()
 
 void SaveSubMeshes()
 {
-    std::string subMeshFilename=ProjectName;
+    std::string subMeshFilename = ProjectName;
     subMeshFilename.append("_submesh.obj");
     PDeco.SaveSubMeshes(subMeshFilename);
 }
 
 void SavePatches()
 {
-    std::string PatchFilename=ProjectName;
+    std::string PatchFilename = ProjectName;
     PatchFilename.append("_layout.patch");
     PDeco.SavePatchesLayout(PatchFilename);
 }
 
 void SaveField()
 {
-    std::string FinalFieldFilename=ProjectName;
+    std::string FinalFieldFilename = ProjectName;
     FinalFieldFilename.append("_layout.ffield");
-    WriteField(FinalFieldFilename.c_str(),VertCurv,FaceCurv);
+    WriteField(FinalFieldFilename.c_str(), VertCurv, FaceCurv);
 }
 
 void SaveMesh()
 {
-    std::string FinalMFilename=ProjectName;
+    std::string FinalMFilename = ProjectName;
     FinalMFilename.append("_layout.obj");
-    WriteOBJ(FinalMFilename.c_str(),VertPos,Connectivity);
+    WriteOBJ(FinalMFilename.c_str(), VertPos, Connectivity);
 }
 
 void SaveAll()
@@ -864,19 +933,21 @@ void SaveAll()
 
 void SetExportBar()
 {
-    ImGui::Begin("Export",NULL,ImGuiWindowFlags_AlwaysAutoResize);       // Create a window called "Hello, world!" and append into it.
+    ImGui::Begin("Export", NULL, ImGuiWindowFlags_AlwaysAutoResize); // Create a window called "Hello, world!" and append into it.
 
-    ImGui::InputInt("Smooth Steps",&smooth_steps);
+    ImGui::InputInt("Smooth Steps", &smooth_steps);
     if (ImGui::Button("Smooth"))
         SmoothPaths();
 
-    if (ImGui::Button("Extract Dual"))
-        Geo::DualPatch<ScalarType>::ExtractDual(VertPos,Connectivity,PatchM,SidesMidP);
-    //PatchM.ExtractDual();
+    // if (ImGui::Button("Extract Dual"))
+    //     Geo::DualPatch<ScalarType>::ExtractDual(VertPos,Connectivity,PatchM,SidesMidP);
+    // PatchM.ExtractDual();
 
     ImGui::Separator();
     ImGui::TextColored(ImVec4(1, 0, 1, 1), "SAVE");
-
+    if (ImGui::Button("Dual Submesh"))
+        SaveDualPatches();
+    
     if (ImGui::Button("SubMeshes"))
         SaveSubMeshes();
 
@@ -917,100 +988,103 @@ void GLDrawMesh()
     glMatrixMode(GL_PROJECTION);
     glLoadIdentity();
 
-    gluPerspective(40, (GLdouble)display_w/(GLdouble)display_h, 0.1, 100);
+    gluPerspective(40, (GLdouble)display_w / (GLdouble)display_h, 0.1, 100);
     glMatrixMode(GL_MODELVIEW);
     glLoadIdentity();
-    gluLookAt(0,0,3.5f,   0,0,0,   0,1,0);
+    gluLookAt(0, 0, 3.5f, 0, 0, 0, 0, 1, 0);
 
     trackball.GetView();
 
     trackball.Apply();
-    //if (showTrackBall)
-    //    trackball.DrawPostApply();
+    // if (showTrackBall)
+    //     trackball.DrawPostApply();
 
     glDisable(GL_CULL_FACE);
     glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
     glLightModeli(GL_LIGHT_MODEL_TWO_SIDE, GL_TRUE);
 
-    GLDraw::glScale(3/MeshBox.Diag());
+    GLDraw::glScale(3 / MeshBox.Diag());
     GLDraw::glTranslate(-MeshBox.Center());
 
     if (showMesh)
     {
-        //glColor4f(mesh_color.x * mesh_color.w, mesh_color.y * mesh_color.w, mesh_color.z * mesh_color.w, mesh_color.w);
+        // glColor4f(mesh_color.x * mesh_color.w, mesh_color.y * mesh_color.w, mesh_color.z * mesh_color.w, mesh_color.w);
         glPushAttrib(GL_ALL_ATTRIB_BITS);
         glLineWidth(line_thick);
-        GLDraw::DrawSurfaceMesh<ScalarType>(VertPos,Connectivity,FaceNormals,VertNormals,true,true,true,false,GLDraw::TRTriangle,&FaceCol);
+        GLDraw::DrawSurfaceMesh<ScalarType>(VertPos, Connectivity, FaceNormals, VertNormals, true, true, true, false, GLDraw::TRTriangle, &FaceCol);
         glPopAttrib();
     }
 
     if (has_cross_field)
     {
-        ScalarType scaleVal=MeshBox.Diag()*(ScalarType)0.02;
+        ScalarType scaleVal = MeshBox.Diag() * (ScalarType)0.02;
         if (showCross)
-            //GLDraw::DrawCrossFields<ScalarType>(VertCurv,scaleVal,maxQCrossVert,minQCrossVert);
-            GLDraw::DrawCrossFields<ScalarType>(FaceCurv,scaleVal,maxQCrossVert,minQCrossVert);
+            // GLDraw::DrawCrossFields<ScalarType>(VertCurv,scaleVal,maxQCrossVert,minQCrossVert);
+            GLDraw::DrawCrossFields<ScalarType>(FaceCurv, scaleVal, maxQCrossVert, minQCrossVert);
 
         if (showSing)
-            GLDraw::DrawSingularity<ScalarType>(VertPos,SingIndex,SingValue);
+            GLDraw::DrawSingularity<ScalarType>(VertPos, SingIndex, SingValue);
     }
 
-
-    //GLGraphDraw::GLCrossFieldGraph<ScalarType>::DrawNodes(TGraph,VertCurv,PathN,MeshBox.Diag()*0.005);
-
+    // GLGraphDraw::GLCrossFieldGraph<ScalarType>::DrawNodes(TGraph,VertCurv,PathN,MeshBox.Diag()*0.005);
 
     GLGraphDraw::GLCrossFieldGraph<ScalarType>::PathDrawParam PDParam;
-    PDParam.DrawPath=true;
-    GLGraphDraw::GLCrossFieldGraph<ScalarType>::DrawPaths(TGraph,VertCurv,PathSampl.
-                                                          SelectedPaths,MeshBox.Diag()*0.005,
-                                                          PDParam,PathColors);
+    PDParam.DrawPath = true;
+    if (DrawPath)
+        GLGraphDraw::GLCrossFieldGraph<ScalarType>::DrawPaths(TGraph, VertCurv, PathSampl.SelectedPaths, MeshBox.Diag() * 0.005,
+                                                              PDParam, PathColors);
 
-    PDParam.DrawPath=false;
+    PDParam.DrawPath = false;
 
     if (DrawCorners)
         GLGraphDraw::GLDrawPatchData<ScalarType>::DrawCorners(PatchM);
 
-    if (DrawSides)
-        GLGraphDraw::GLDrawPatchData<ScalarType>::DrawSides(PatchM);
+    // if (DrawSides)
+    //     GLGraphDraw::GLDrawPatchData<ScalarType>::DrawSides(PatchM);
 
     if (DrawInitalPos)
     {
         std::vector<int> StartIDX;
         PathSampl.GetStartingNodes(StartIDX);
-        GLDraw::DrawVertices(VertPos,StartIDX);
+        GLDraw::DrawVertices(VertPos, StartIDX);
     }
 
-    if (DrawCandidates)
-        GLGraphDraw::GLDrawPatchData<ScalarType>::DrawCandidates(PathSampl,MeshBox.Diag()*0.005);
+    // if (DrawCandidates)
+    //     GLGraphDraw::GLDrawPatchData<ScalarType>::DrawCandidates(PathSampl,MeshBox.Diag()*0.005);
 
-    //GLDraw::DrawPoints(SidesMidP);
+    // GL_Rotosymmetry<ScalarType>::GLDraw(RotDataTest,0.01);
+
+    GL_Rotosymmetry<ScalarType>::GLDraw(RotSymmCond.RotData, 0.01,DrawDualPatches,DrawRotSymmPatches, DrawPatch);
+
+    // GLDraw::DrawPoints(SidesMidP);
 
     //     GLGraphDraw::GLCrossFieldGraph<ScalarType>::DrawNodesOfType(TGraph,VertCurv,
     //                                                                 Geo::ExitDomain,MeshBox.Diag()*0.005);
-    //bool DrawSamplesPaths=false;
-
+    // bool DrawSamplesPaths=false;
 }
+
+
 
 int main(int argc, char *argv[])
 {
 
-    //oss<<"Initialized Log Window"<<std::endl;
-    //AScene.SetOutputStream(&oss);
+    // oss<<"Initialized Log Window"<<std::endl;
+    // AScene.SetOutputStream(&oss);
 
-    assert(argc>=2);
-    if (argc<2)
+    assert(argc >= 2);
+    if (argc < 2)
     {
-        std::cout<<"ERROR need mesh"<<std::endl;
+        std::cout << "ERROR need mesh" << std::endl;
         exit(0);
     }
 
-    PathMesh=std::string(argv[1]);
+    PathMesh = std::string(argv[1]);
     LoadMesh(PathMesh);
-    ProjectName=RemoveExtension(PathMesh);
+    ProjectName = RemoveExtension(PathMesh);
 
-    if (argc==3)
+    if (argc == 3)
     {
-        PathField=std::string(argv[2]);
+        PathField = std::string(argv[2]);
         LoadField(PathField);
     }
 
@@ -1018,8 +1092,8 @@ int main(int argc, char *argv[])
 
     InitIMGui();
 
-    trackball.center=Geo::Point3<float>(0, 0, 0);
-    trackball.radius= 1;
+    trackball.center = Geo::Point3<float>(0, 0, 0);
+    trackball.radius = 1;
 
     glewInit();
     // Main loop
@@ -1031,16 +1105,16 @@ int main(int argc, char *argv[])
         ImGui_ImplOpenGL2_NewFrame();
         ImGui_ImplGlfw_NewFrame();
         ImGui::NewFrame();
-        //ImGui::SetNextWindowPos(ImVec2(20, 20));
+        // ImGui::SetNextWindowPos(ImVec2(20, 20));
         SetDecomposeBar();
         int windowWidth, windowHeight;
         glfwGetWindowSize(window, &windowWidth, &windowHeight);
-        //ImGui::SetNextWindowPos(ImVec2(windowWidth-200, 20));
+        // ImGui::SetNextWindowPos(ImVec2(windowWidth-200, 20));
         SetRenderBar();
-        //ImGui::Render();
+        // ImGui::Render();
 
         glfwGetWindowSize(window, &windowWidth, &windowHeight);
-        //ImGui::SetNextWindowPos(ImVec2(windowWidth-400, windowHeight-200));
+        // ImGui::SetNextWindowPos(ImVec2(windowWidth-400, windowHeight-200));
         SetExportBar();
 
         SetFieldBar();
