@@ -608,7 +608,8 @@ void convMeshToRotPatch(
 		// cout << " t = " << i * 5.0 / (double)(bSplinePtsOnSpatialPlane_opt.rows() - 1) << endl;
 	}
 	// test3 = bSplinePtsOnSpatialPlane_opt;
-	scf.createRotationalPatch(bSplinePtsOnSpatialPlane_opt, center, normalV, 0, arcAngle, V_RP, F_RP, 50, 50);
+	//scf.createRotationalPatch(bSplinePtsOnSpatialPlane_opt, center, normalV, 0, arcAngle, V_RP, F_RP, 50, 50);
+	scf.createRotationalPatch(bSplinePtsOnSpatialPlane_opt, center, normalV, 0, arcAngle, V_RP, F_RP, 10, 10);
 
 	optimizedAxisVector = normalV.normalized();
 	Eigen::Vector3d meanV;

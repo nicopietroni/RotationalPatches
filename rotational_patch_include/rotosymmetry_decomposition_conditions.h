@@ -147,12 +147,28 @@ class RotSymmetryCondition : public Geo::PatchCondition<ScalarType>
 {
 
 public:
+    bool OnlyNonQuad;
     ScalarType MaxErr;
-    RotSymmetryCondidionData<ScalarType> RotData;
+    RotSymmetryCondidionData<ScalarType> RotData,RotDataOld;
     std::vector<Geo::Point3<ScalarType>> &InputPos3D;
     std::vector<std::vector<int>> &InputFaces;
 
     bool writeDebug;
+
+     virtual void SaveStatus()override
+    {
+         RotDataOld=RotData;
+        // SolvedPos3DOld=SolvedPos3D;
+        // FacesOld=Faces;
+    }
+
+    virtual void RestoreStatus()override
+    {
+        RotData=RotDataOld;
+        // DData=DDataOld;
+        // SolvedPos3D=SolvedPos3DOld;
+        // Faces=FacesOld;
+    }
 
     virtual void UpdatePatchIndex(std::map<int, int> &PatchIdxRemap) override
     {
@@ -182,7 +198,7 @@ public:
     {
         RotData.SymmPData[IndexPatch].RotSymmPos3D.clear();
         RotData.SymmPData[IndexPatch].RotSymmFaces.clear();
-
+        
         if (RotData.SymmPData[IndexPatch].DualFaces.size() == 0)
             return;
 
@@ -190,14 +206,16 @@ public:
         std::vector<std::vector<Geo::Point3<ScalarType>>> SubMeshesV;
         std::vector<std::vector<std::vector<int>>> SubMeshesF;
         std::vector<std::vector<int>> OriginalV, OriginalF;
+        //WriteOBJ("Test0.obj",RotData.SymmPData[IndexPatch].DualPos3D,RotData.SymmPData[IndexPatch].DualFaces);
         SplitByFFConnectedComponenent(RotData.SymmPData[IndexPatch].DualPos3D,
                                       RotData.SymmPData[IndexPatch].DualFaces,
                                       SubMeshesV, SubMeshesF, OriginalV, OriginalF);
-
         for (size_t i = 0; i < SubMeshesV.size(); i++)
         {
             std::vector<Geo::Point3<ScalarType>> CurrSymmPos;
             std::vector<std::vector<int>> CurrSymmFace;
+            //WriteOBJ("Test1.obj",SubMeshesV[i], SubMeshesF[i]);
+            std::cout<<"Computing PATCHES"<<std::endl;
             MeshToRotPatch(SubMeshesV[i], SubMeshesF[i],
                            RotData.SymmPData[IndexPatch].AnchorP,
                            RotData.SymmPData[IndexPatch].AxisVector,
@@ -208,6 +226,7 @@ public:
             AppendMesh(RotData.SymmPData[IndexPatch].RotSymmPos3D,
                        RotData.SymmPData[IndexPatch].RotSymmFaces,
                        CurrSymmPos, CurrSymmFace);
+            std::cout<<"DONE"<<std::endl;
         }
     }
 
@@ -216,8 +235,7 @@ public:
     {
         std::cout << "TEST0 " << IndexPatch << std::endl;
         assert(IndexPatch < PatchM.NumPatches());
-        assert(RefDevStep > 0);
-
+        
         if (writeDebug)
         {
             std::cout << std::endl
@@ -235,16 +253,31 @@ public:
             std::cout << "Updating Rotational Patch" << std::endl;
 
         typename Geo::DualPatch<ScalarType>::DualParameter DualParam;
+        DualParam.OnlyNonQuad=OnlyNonQuad;
         DualParam.OnlyPatch.push_back(IndexPatch);
         // DualParam.OnlyNonQuad = true;
         RotData.SymmPData[IndexPatch].DualPos3D.clear();
         RotData.SymmPData[IndexPatch].DualFaces.clear();
+        RotData.SymmPData[IndexPatch].RotSymmPos3D.clear();
+        RotData.SymmPData[IndexPatch].RotSymmFaces.clear();
+
+        std::vector<std::vector<int>> PerPatchVertIDX;
+        std::vector<std::vector<int>> PerPatchFaceIDX;
+        std::vector<std::vector<int>> PerPatchCornerIDX;
+        
+        if (PatchM.NumCorners(IndexPatch)>5)return;
+        
+        std::cout<<"Computing DUAL"<<std::endl;
+
         bool extracted = Geo::DualPatch<ScalarType>::ExtractDual(PatchM.PData.SubPatchVertPos[IndexPatch],
                                                                  PatchM.PData.SubPatchFaces[IndexPatch],
                                                                  PatchM, DualParam,
                                                                  RotData.SymmPData[IndexPatch].DualPos3D,
-                                                                 RotData.SymmPData[IndexPatch].DualFaces);
-        std::cout << "Done Dual" << std::endl;
+                                                                 RotData.SymmPData[IndexPatch].DualFaces,
+                                                                 PerPatchVertIDX,
+                                                                 PerPatchFaceIDX,
+                                                                 PerPatchCornerIDX);
+        std::cout<<"Done"<<std::endl;
 
         UpdateRotSymmFromDual(IndexPatch);
 
@@ -258,13 +291,26 @@ public:
             std::cout << "--------" << std::endl;
     }
 
+    void ReupdateAll(const Geo::PatchManaging<ScalarType> &PatchM)
+    {
+        for (size_t i = 0; i < PatchM.NumPatches(); i++)
+        {
+            if (PatchM.isEmpty(i))continue;
+            UpdatePatchData(PatchM,i);
+        }
+    }
+
     bool UpdateGlobalData(const Geo::PatchManaging<ScalarType> &PatchM) override
     {
         for (size_t i = 0; i < PatchM.NumPatches(); i++)
         {
             if (PatchM.isEmpty(i))
+            {
+                //std::cout<<"*** CLEAR ***"<<std::endl;
                 RotData.Clear(i);
+            }
         }
+        return true;
     }
 
     // virtual void GetPerFaceScalar(const Geo::PatchManaging<ScalarType> &PatchM,
@@ -292,10 +338,14 @@ public:
         assert(IndexPatch < RotData.SymmPData.size());
 
         // std::cout << "TEST 1 " << IndexPatch << std::endl;
-        if (RotData.SymmPData[IndexPatch].RotSymmPos3D.size() == 0)
+        if (RotData.SymmPData[IndexPatch].DualFaces.size() == 0)
             return false;
-        return false;
-        // return (RotData.SymmPData[IndexPatch].Error < MaxErr);
+        //return true;
+        if (MaxErr<=0)return true;
+        std::cout << "**** Max Error: "<<MaxErr<<std::endl;
+        std::cout << "**** Curr Error: "<<RotData.SymmPData[IndexPatch].Error<<std::endl;
+
+        return (RotData.SymmPData[IndexPatch].Error <= MaxErr);
     }
 
     // bool IsCorrectAfterGlobalData(const Geo::PatchManaging<ScalarType> &PatchM,
@@ -318,8 +368,9 @@ public:
                          std::vector<std::vector<int>> &_InputFaces) : InputPos3D(_InputPos3D),
                                                                        InputFaces(_InputFaces)
     {
-        MaxErr = 0.1;
+        MaxErr = -1;
         writeDebug = true;
+        OnlyNonQuad=false;
     }
 };
 

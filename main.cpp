@@ -42,6 +42,8 @@
 // #include "spline_curve_fitting.h"
 #include "rotational_patch_include/rotosymmetry_decomposition_conditions.h"
 #include "rotational_patch_include/GL_rotosymmetry.h"
+#include <field_graph/mesh_preprocess.h>
+
 //
 
 GLFWwindow *window;
@@ -158,6 +160,7 @@ ScalarType old_SymmErr = RotSymmCond.MaxErr;
 // int old_MinSides=MinSides;
 // int old_MaxSides=MaxSides;
 // ScalarType old_CCability=CCability;
+float MaxErr = 0.1;
 
 void UpdateColor()
 {
@@ -260,28 +263,28 @@ void SampleCandidatePaths()
     PathSampl.SampleCandidates();
 }
 
-void AddAllPaths(bool upd_patches = true)
-{
-    // auto start = std::chrono::high_resolution_clock::now();
-    PathSampl.InsertAllPaths();
-    //    auto end = std::chrono::high_resolution_clock::now();
-    //    // Calculate the elapsed time
-    //    auto duration = std::chrono::duration_cast<std::chrono::microseconds>(end - start);
-    //    double elapsed_seconds = duration.count() * 1e-6; // Convert microseconds to seconds
-    //    std::cout << "Adding Paths Elapsed time: " << elapsed_seconds << " seconds " <<std::endl;
+// void AddAllPaths(bool upd_patches = true)
+// {
+//     // auto start = std::chrono::high_resolution_clock::now();
+//     PathSampl.InsertAllPaths();
+//     //    auto end = std::chrono::high_resolution_clock::now();
+//     //    // Calculate the elapsed time
+//     //    auto duration = std::chrono::duration_cast<std::chrono::microseconds>(end - start);
+//     //    double elapsed_seconds = duration.count() * 1e-6; // Convert microseconds to seconds
+//     //    std::cout << "Adding Paths Elapsed time: " << elapsed_seconds << " seconds " <<std::endl;
 
-    PathColors.resize(PathSampl.SelectedPaths.size());
-    Geo::ScatterColor<ScalarType>(PathColors);
+//     PathColors.resize(PathSampl.SelectedPaths.size());
+//     Geo::ScatterColor<ScalarType>(PathColors);
 
-    std::vector<int> UpdatedPatches;
-    if (upd_patches)
-    {
-        PatchM.Update(UpdatedPatches);
-        PDeco.UpdateAllUnsolvedPatches();
-        CurrCol = 1;
-        UpdateColor();
-    }
-}
+//     std::vector<int> UpdatedPatches;
+//     if (upd_patches)
+//     {
+//         PatchM.Update(UpdatedPatches);
+//         PDeco.UpdateAllUnsolvedPatches();
+//         CurrCol = 1;
+//         UpdateColor();
+//     }
+// }
 
 void SmoothPaths()
 {
@@ -322,8 +325,103 @@ void InitPatches()
     PDeco.UpdateAllUnsolvedPatches();
 }
 
+int Nring = 3;
+
+SmoothParam<ScalarType> SParam;
+float GlobalSmoothVal = SParam.GlobalSmoothVal;
+
+void InitFieldByCurvature()
+{
+    ComputeCurvatureField<ScalarType>(VertPos, Connectivity, FaceNormals, VertNormals, VertCurv, FaceCurv, Nring);
+    Field::CrossF<ScalarType>::getMinMaxQ(VertCurv, minQCrossVert, maxQCrossVert);
+    GetFaceSingularities(FaceCurv, VertPos, Connectivity, NextF, NextE, SingIndex, SingValue);
+
+    has_cross_field = true;
+}
+
+void SmoothGlobal()
+{
+    if (!has_cross_field)
+        return;
+
+    std::vector<Field::CrossF<ScalarType>> OldVCurv = VertCurv;
+    std::vector<Field::CrossF<ScalarType>> OldFCurv = FaceCurv;
+
+    SmoothGlobalPolyvector(VertPos, Connectivity, FaceNormals, FaceCurv, SParam);
+
+    GetFaceSingularities(FaceCurv, VertPos, Connectivity, NextF, NextE, SingIndex, SingValue);
+    SetVertCrossFromFace(VertPos, Connectivity, VertNormals, FaceCurv, VertCurv);
+
+    RedistributeAnisotropy<ScalarType>(OldVCurv, VertCurv);
+    RedistributeAnisotropy<ScalarType>(OldFCurv, FaceCurv);
+
+    InitCrossFieldQualityAsAnisotropy<ScalarType>(VertCurv, 0);
+    InitCrossFieldQualityAsAnisotropy<ScalarType>(FaceCurv, 0);
+}
+
+void UpdateAfterRemesh()
+{
+    // RemoveUnfererencedVert(VertPos,Connectivity);
+
+    // std::cout<<"A"<<std::endl;
+    ComputeNormals(VertPos, Connectivity, FaceNormals, VertNormals);
+    Geo::getFFAdjacency(Connectivity, NextF, NextE);
+
+    // std::cout<<"B"<<std::endl;
+    InitCrossFieldQualityAsAnisotropy<ScalarType>(FaceCurv);
+
+    // std::cout<<"C"<<std::endl;
+    SetVertCrossFromFace(VertPos, Connectivity, VertNormals, FaceCurv, VertCurv);
+    InitCrossFieldQualityAsAnisotropy<ScalarType>(VertCurv);
+
+    // std::cout<<"D"<<std::endl;
+    Field::CrossF<ScalarType>::getMinMaxQ(FaceCurv, minQCrossVert, maxQCrossVert);
+    GetFaceSingularities(FaceCurv, VertPos, Connectivity, NextF, NextE, SingIndex, SingValue);
+    PatchM.SetSingularities(SingIndex, SingValue);
+    UpdateColor();
+    // std::cout<<"E"<<std::endl;
+}
+
+int min_sing_distance = 1;
+
 void BatchProcess()
 {
+    if (!has_cross_field)
+    {
+        InitFieldByCurvature();
+        SmoothGlobal();
+        has_cross_field = true;
+    }
+
+    Geo::TracingPreprocess<ScalarType>::RefineCloseSingFaces(VertPos, Connectivity,
+                                                             FaceCurv, SingIndex,
+                                                             min_sing_distance);
+    UpdateAfterRemesh();
+
+    InitGraph();
+    has_graph = true;
+
+    InitTracing();
+    InitPatches();
+    has_init_patches = true;
+
+    PDeco.AddAllPaths();
+
+    // AddAllPaths();
+
+    PDeco.RemovePaths();
+
+    RotSymmCond.ReupdateAll(PatchM);
+    PathColors.resize(PathSampl.SelectedPaths.size());
+    Geo::ScatterColor<ScalarType>(PathColors);
+    UpdateColor();
+
+    showCross = false;
+    DrawPath = false;
+    showMesh = false;
+    showSing = false;
+    DrawRotSymmPatches = true;
+    DrawDualPatches = true;
     //    std::cout << "*** INIT GRAPHS *** " <<std::endl;
     //    auto start = std::chrono::high_resolution_clock::now();
     //    InitGraph();
@@ -535,40 +633,6 @@ void InitIMGui()
     ImGui_ImplOpenGL2_Init();
 }
 
-int Nring = 3;
-
-SmoothParam<ScalarType> SParam;
-float GlobalSmoothVal = SParam.GlobalSmoothVal;
-
-void InitFieldByCurvature()
-{
-    ComputeCurvatureField<ScalarType>(VertPos, Connectivity, FaceNormals, VertNormals, VertCurv, FaceCurv, Nring);
-    Field::CrossF<ScalarType>::getMinMaxQ(VertCurv, minQCrossVert, maxQCrossVert);
-    GetFaceSingularities(FaceCurv, VertPos, Connectivity, NextF, NextE, SingIndex, SingValue);
-
-    has_cross_field = true;
-}
-
-void SmoothGlobal()
-{
-    if (!has_cross_field)
-        return;
-
-    std::vector<Field::CrossF<ScalarType>> OldVCurv = VertCurv;
-    std::vector<Field::CrossF<ScalarType>> OldFCurv = FaceCurv;
-
-    SmoothGlobalPolyvector(VertPos, Connectivity, FaceNormals, FaceCurv, SParam);
-
-    GetFaceSingularities(FaceCurv, VertPos, Connectivity, NextF, NextE, SingIndex, SingValue);
-    SetVertCrossFromFace(VertPos, Connectivity, VertNormals, FaceCurv, VertCurv);
-
-    RedistributeAnisotropy<ScalarType>(OldVCurv, VertCurv);
-    RedistributeAnisotropy<ScalarType>(OldFCurv, FaceCurv);
-
-    InitCrossFieldQualityAsAnisotropy<ScalarType>(VertCurv, 0);
-    InitCrossFieldQualityAsAnisotropy<ScalarType>(FaceCurv, 0);
-}
-
 void SetFieldBar()
 {
     ImGui::Begin("Field Smoothing", NULL, ImGuiWindowFlags_AlwaysAutoResize); // Create a window called "Hello, world!" and append into it.
@@ -712,16 +776,16 @@ void SaveDualPatches()
 {
     std::vector<std::vector<Geo::Point3<ScalarType>>> DualPatchVert;
     std::vector<std::vector<std::vector<int>>> DualPatchFaces;
-    RotSymmCond.GetAllDualPatches(DualPatchVert,DualPatchFaces);
+    RotSymmCond.GetAllDualPatches(DualPatchVert, DualPatchFaces);
 
-    for (size_t i=0;i<DualPatchVert.size();i++)
+    for (size_t i = 0; i < DualPatchVert.size(); i++)
     {
         std::string FinalMFilename = ProjectName;
-        std::string IDX=std::to_string(i);
+        std::string IDX = std::to_string(i);
         FinalMFilename.append(IDX);
         FinalMFilename.append("_dual.obj");
-        std::cout<<"Saving to:"<<FinalMFilename.c_str()<<std::endl;
-        WriteOBJ(FinalMFilename.c_str(),DualPatchVert[i],DualPatchFaces[i]);
+        std::cout << "Saving to:" << FinalMFilename.c_str() << std::endl;
+        WriteOBJ(FinalMFilename.c_str(), DualPatchVert[i], DualPatchFaces[i]);
     }
 }
 
@@ -733,8 +797,47 @@ void SetDecomposeBar()
     // {
     //   RotTest();
     // }
+    if (ImGui::Button("BATCH PROCESS"))
+    {
+        BatchProcess();
+    }
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(80);
+    ImGui::InputInt("Sing Dist", &min_sing_distance);
+    ImGui::InputInt("Initial Sample", &PathSampl.NumSamples);
+    ImGui::Checkbox("Split Only Non-Quad", &RotSymmCond.OnlyNonQuad);
+    
+    
+    ImGui::TextColored(ImVec4(0, 0, 1, 1), "topology");
+    ImGui::Checkbox("1 Boundary", &single_boundary_cond);
+    ImGui::SameLine();
+    ImGui::Checkbox("Disk Like", &disk_like_cond);
+    ImGui::Checkbox("Roto Symmetry", &rot_symm_cond);
+    // float MaxErr = RotSymmCond.MaxErr;
+    ImGui::InputFloat("RotoSymm Error", &MaxErr);
+    RotSymmCond.MaxErr = (ScalarType)MaxErr * MeshBox.Diag();
+
+    if (!has_cross_field)
+    {
+        ImGui::End();
+        return;
+    }
 
     ImGui::TextColored(ImVec4(1, 0, 1, 1), "INIT");
+    //  ImGui::Separator();
+
+    // ImGui::TextColored(ImVec4(1, 0, 1, 1), "PREPROCESS");
+
+    if (ImGui::Button("Refine Sing"))
+    {
+        Geo::TracingPreprocess<ScalarType>::RefineCloseSingFaces(VertPos, Connectivity,
+                                                                 FaceCurv, SingIndex,
+                                                                 min_sing_distance);
+        assert(FaceCurv.size() == Connectivity.size());
+        UpdateAfterRemesh();
+        // WriteOBJ("refined_test.obj",VertPos,Connectivity);
+    }
+
     ImGui::SliderFloat("Drift", &drift_penalty, 0, 1000);
     ImGui::SliderFloat("Max Angle", &maxAngle, 0, 90);
     ImGui::InputInt("Diffuse Step", &diffuse_step);
@@ -750,7 +853,6 @@ void SetDecomposeBar()
         return;
     }
 
-    ImGui::InputInt("Initial Sample", &PathSampl.NumSamples);
     if (ImGui::Button("Init Tracing"))
     {
         InitTracing();
@@ -779,15 +881,6 @@ void SetDecomposeBar()
     // ImGui::Checkbox("Darts", &PDeco.allow_darts);
     // ImGui::SameLine();
     // ImGui::Checkbox("Concave", &PDeco.allow_concave);
-
-    ImGui::TextColored(ImVec4(0, 0, 1, 1), "topology");
-    ImGui::Checkbox("1 Boundary", &single_boundary_cond);
-    ImGui::SameLine();
-    ImGui::Checkbox("Disk Like", &disk_like_cond);
-    ImGui::Checkbox("Roto Symmetry", &rot_symm_cond);
-    float MaxErr = RotSymmCond.MaxErr;
-    ImGui::InputFloat("RotoSymm Error", &MaxErr);
-    RotSymmCond.MaxErr = (ScalarType)MaxErr;
 
     // ImGui::TextColored(ImVec4(0, 0, 1, 1), "singularity");
     // ImGui::Checkbox("1 Sing Patch", &single_sing_cond);
@@ -892,6 +985,14 @@ void SetDecomposeBar()
         UpdateColor();
     }
 
+    if (ImGui::Button("Reupdate All"))
+    {
+        RotSymmCond.ReupdateAll(PatchM);
+        PathColors.resize(PathSampl.SelectedPaths.size());
+        Geo::ScatterColor<ScalarType>(PathColors);
+        UpdateColor();
+    }
+
     ImGui::End();
 }
 
@@ -947,7 +1048,7 @@ void SetExportBar()
     ImGui::TextColored(ImVec4(1, 0, 1, 1), "SAVE");
     if (ImGui::Button("Dual Submesh"))
         SaveDualPatches();
-    
+
     if (ImGui::Button("SubMeshes"))
         SaveSubMeshes();
 
@@ -1054,7 +1155,7 @@ void GLDrawMesh()
 
     // GL_Rotosymmetry<ScalarType>::GLDraw(RotDataTest,0.01);
 
-    GL_Rotosymmetry<ScalarType>::GLDraw(RotSymmCond.RotData, 0.01,DrawDualPatches,DrawRotSymmPatches, DrawPatch);
+    GL_Rotosymmetry<ScalarType>::GLDraw(RotSymmCond.RotData, 0.01, DrawDualPatches, DrawRotSymmPatches, DrawPatch);
 
     // GLDraw::DrawPoints(SidesMidP);
 
@@ -1062,8 +1163,6 @@ void GLDrawMesh()
     //                                                                 Geo::ExitDomain,MeshBox.Diag()*0.005);
     // bool DrawSamplesPaths=false;
 }
-
-
 
 int main(int argc, char *argv[])
 {

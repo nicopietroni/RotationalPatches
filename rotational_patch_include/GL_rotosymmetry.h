@@ -40,7 +40,7 @@ public:
 					   bool DrawRotSym = true,
 					   int DrawPatch = -1)
 	{
-		assert(RotData.IsCoherent());
+		//assert(RotData.IsCoherent());
 		for (size_t i = 0; i < RotData.SymmPData.size(); i++)
 		{
 			if ((DrawPatch != -1) && (i != DrawPatch))

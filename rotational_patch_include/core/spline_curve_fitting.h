@@ -1465,7 +1465,8 @@ public:
 			bool isTooClose = false;
 			// if this vertex is too close to some existing boundaries, continue
 			for (int i = 0; i < cornerIds.size(); i++) {
-				if ((V.row(cornerIds[i]) - V.row(index)).norm() < 0.1 * igl::bounding_box_diagonal(V)) { isTooClose = true; }
+				if ((V.row(cornerIds[i]) - V.row(index)).norm() < 0.01 * igl::bounding_box_diagonal(V)) { isTooClose = true; }
+				//if ((V.row(cornerIds[i]) - V.row(index)).norm() < 0.1 * igl::bounding_box_diagonal(V)) { isTooClose = true; }
 			}
 			if (isTooClose) continue;
 
