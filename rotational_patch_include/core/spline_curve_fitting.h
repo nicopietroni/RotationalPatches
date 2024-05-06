@@ -426,20 +426,101 @@ public:
 		return objFunc2; // Return the computed objective function value
 	}
 
+
+	void getAllAxis(
+		const Eigen::MatrixXd& V,
+		const Eigen::MatrixXi& F,
+		const Eigen::MatrixXd N,
+		Eigen::MatrixXd& axisPoints,
+		Eigen::MatrixXd& AxisVectors,
+		Eigen::Vector3d& allEigenValues)
+	{
+		// build Matrix F
+		int faceCount = F.rows();
+		Eigen::MatrixXd matrixF(faceCount, 6);
+		std::vector<Eigen::VectorXd> vectorsV(6, Eigen::VectorXd(faceCount));
+
+		for (int i = 0; i < faceCount; ++i) {
+			Eigen::Vector3d faceCenter = (V.row(F(i, 0)) + V.row(F(i, 1)) + V.row(F(i, 2))) / 3.0; // face center
+			Eigen::Vector3d faceNormal = N.row(i); // face normal
+			Eigen::Vector3d faceNormal_bar = faceCenter.cross(faceNormal);
+			matrixF.row(i) << faceNormal.transpose(), faceNormal_bar.transpose();
+			for (int j = 0; j < 6; ++j) {vectorsV[j](i) = matrixF(i, j);}
+		}
+
+		// build Matrix N -- from face normal vectors alone
+		//                -- or from normal vectors and the cross field directions? (explore here later)
+		Eigen::MatrixXd N_matrix = Eigen::MatrixXd::Zero(6, 6);
+		for (int i = 0; i < 6; ++i) {
+			for (int j = 0; j < 6; ++j) {
+				N_matrix(i, j) = vectorsV[i].dot(vectorsV[j]);
+			}
+		}
+
+		// build Matrix D
+		Eigen::MatrixXd D_matrix = Eigen::MatrixXd::Identity(6, 6);
+		for (int i = 0; i < 3; ++i) {
+			D_matrix(i, i) = 0;
+		}
+
+		// solve generalized eigenvalue problem: N - (lamda * D) X = 0
+		Eigen::GeneralizedEigenSolver<Eigen::MatrixXd> solver(N_matrix, D_matrix);
+		auto eigenvalues = solver.eigenvalues();
+		auto eigenvectors = solver.eigenvectors();
+
+		AxisVectors.resize(3, 3);
+		axisPoints.resize(3, 3);
+		Eigen::Vector3d validEigenValues; // get the valid, real part
+		Eigen::Matrix3d validEigenVectors; // get the valid, real part
+		int iter = 0;
+		for (int i = 0; i < 6; i++) {
+			double real = eigenvalues[i].real();
+			double image = eigenvalues[i].imag();
+			if (image == 0 && real > 0 && real < 999999) {
+				validEigenValues[iter] = eigenvalues[i].real();
+				auto eigenvector = eigenvectors.col(i).real();
+				Eigen::Vector3d c_bar(eigenvector[0], eigenvector[1], eigenvector[2]);
+				Eigen::Vector3d c(eigenvector[3], eigenvector[4], eigenvector[5]);
+
+				Eigen::VectorXd FinalAxis(6);
+				FinalAxis << c_bar(0), c_bar(1), c_bar(2), c(0), c(1), c(2);
+
+				// axis direction
+				auto AxisVector = c.normalized();
+				double p = (c.dot(c_bar)) / (c.squaredNorm());
+				Eigen::Vector3d momentVector = (c_bar - p * c) / c.norm();
+				AxisVectors.row(iter) = AxisVector;
+
+				// get anchor point
+				auto pointP = FindPointOnLine(AxisVector, momentVector);
+				Eigen::Vector3d vv1 = V.row(0).transpose() - pointP;
+				Eigen::Vector3d vv2 = vv1.dot(AxisVector) * (AxisVector);
+				Eigen::Vector3d closestPoint = pointP + vv2;
+				pointP = closestPoint;
+				axisPoints.row(iter) = pointP;
+
+				iter++;
+			}
+		}
+
+		allEigenValues = validEigenValues;
+	}
+
+
 	void ExtractArcRangle(
 		const Eigen::MatrixXd& V,
 		double& minAngle,
 		double& maxAngle,
-		Eigen::Vector3d& AxisAnchorPt,
-		Eigen::Vector3d& AxisVector)
+		const Eigen::Vector3d& AxisAnchorPt,
+		const Eigen::Vector3d& AxisVector)
 	{
 		// extract the range of the arc
-		AxisVector /= AxisVector.norm();
+		Eigen::Vector3d unitAxisVector = AxisVector / AxisVector.norm();
 
 		Eigen::Vector3d basePt(0, 0, 0);
-		Eigen::Vector3d closestBasePt = ((basePt - AxisAnchorPt).dot(AxisVector)) * AxisVector + AxisAnchorPt;
+		Eigen::Vector3d closestBasePt = ((basePt - AxisAnchorPt).dot(unitAxisVector)) * unitAxisVector + AxisAnchorPt;
 		Eigen::Vector3d baseV = basePt - closestBasePt;
-		Eigen::Vector3d basePlaneNromal = AxisVector;
+		Eigen::Vector3d basePlaneNromal = unitAxisVector;
 
 		maxAngle = -9999;
 		minAngle = 9999;
@@ -448,7 +529,7 @@ public:
 		for (int i = 0; i < V.rows(); i++)
 		{
 			Eigen::Vector3d thisPt(V.row(i).transpose());
-			Eigen::Vector3d closestPt = ((thisPt - AxisAnchorPt).dot(AxisVector)) * AxisVector + AxisAnchorPt;
+			Eigen::Vector3d closestPt = ((thisPt - AxisAnchorPt).dot(unitAxisVector)) * unitAxisVector + AxisAnchorPt;
 			Eigen::Vector3d thisV = thisPt - closestPt;
 
 			double angle = acos((baseV / baseV.norm()).dot(thisV / thisV.norm())); //in radian
@@ -1405,6 +1486,8 @@ public:
 		return error_allPts;
 	}
 
+
+
 	// get the quad corners and boundaries of a input mesh
 	std::vector<std::vector<Eigen::Vector3d>> SplitMeshBoundary(
 		const Eigen::MatrixXd& V,
@@ -1439,7 +1522,7 @@ public:
 			prev.normalize();
 			next.normalize();
 			angles.push_back(TEMP_PI - acos(prev.dot(next)));
-			// cout << "vertex id = " << boundaryLoop[i] << "; angle = " << angle << endl;
+			// cout << "vertex id = " << boundaryLoop[i] << "; angle = " << TEMP_PI - acos(prev.dot(next)) << endl;
 		}
 
 		//std::vector<double> averagedAngles;
@@ -1466,7 +1549,6 @@ public:
 			// if this vertex is too close to some existing boundaries, continue
 			for (int i = 0; i < cornerIds.size(); i++) {
 				if ((V.row(cornerIds[i]) - V.row(index)).norm() < 0.01 * igl::bounding_box_diagonal(V)) { isTooClose = true; }
-				//if ((V.row(cornerIds[i]) - V.row(index)).norm() < 0.1 * igl::bounding_box_diagonal(V)) { isTooClose = true; }
 			}
 			if (isTooClose) continue;
 
@@ -1514,17 +1596,14 @@ public:
 		return resultCurves;
 	}
 
+
 	void getSortedBoundariesAndCorners(
 		const Eigen::MatrixXd& V, // input: mesh vertices
 		const Eigen::MatrixXi& F, // input: mesh faces
-		const Eigen::MatrixXd& bSplinePtsOnSpatialPlane,
-		const Eigen::Vector3d& pointP,
-		const Eigen::Vector3d& AxisVector,
-		const double& minArcAngle,
-		const double& maxArcAngle,
+		const std::vector <Eigen::Vector3d>& patchCorners,
 		std::vector<Eigen::Vector3d>& sortedMeshCorners,
-	    std::vector < std::vector<Eigen::Vector3d> >& sortedMeshBoundaries,
-		std::vector <Eigen::Vector3d>& patchCorners) {
+	    std::vector < std::vector<Eigen::Vector3d> >& sortedMeshBoundaries
+		) {
 
 		// first split the mesh to get the boundaries and corners 
 		std::vector <int> cornerIds;
@@ -1539,10 +1618,10 @@ public:
 		//  |       |
 		//  0 ----- 1  (patch corner order, we will manipulate the mesh corner to follow this order)
 		// std::vector <Eigen::Vector3d> patchCorners;
-		patchCorners.push_back(rotatePointAroundAxis(bSplinePtsOnSpatialPlane.row(0), AxisVector, minArcAngle, pointP));
+	/*	patchCorners.push_back(rotatePointAroundAxis(bSplinePtsOnSpatialPlane.row(0), AxisVector, minArcAngle, pointP));
 		patchCorners.push_back(rotatePointAroundAxis(bSplinePtsOnSpatialPlane.row(0), AxisVector, maxArcAngle, pointP));
 		patchCorners.push_back(rotatePointAroundAxis(bSplinePtsOnSpatialPlane.row(bSplinePtsOnSpatialPlane.rows() - 1), AxisVector, maxArcAngle, pointP));
-		patchCorners.push_back(rotatePointAroundAxis(bSplinePtsOnSpatialPlane.row(bSplinePtsOnSpatialPlane.rows() - 1), AxisVector, minArcAngle, pointP));
+		patchCorners.push_back(rotatePointAroundAxis(bSplinePtsOnSpatialPlane.row(bSplinePtsOnSpatialPlane.rows() - 1), AxisVector, minArcAngle, pointP));*/
 
 		// find correspondence between the patch and mesh (need to consider flip)
 		int correspondence = -1;
@@ -1661,7 +1740,7 @@ public:
 	std::vector<B<double>> calculateBSplinePoint(const std::vector<B<double>>& controlPoints, double t) {
 
 		// Select control points for the segment, assuming P0, P1, P2, P3 for simplicity
-		if (t == 5) t = 4.99999999;
+		if (t == controlPoints.size() / 3.0 - 3) t = controlPoints.size() / 3.0 - 3 - 1e-7;
 		std::vector<B<double>> P0({ controlPoints[floor(t) * 3], controlPoints[floor(t) * 3 + 1], controlPoints[floor(t) * 3 + 2] });
 		std::vector<B<double>> P1({ controlPoints[floor(t) * 3 + 3], controlPoints[floor(t) * 3 + 4], controlPoints[floor(t) * 3 + 5] });
 		std::vector<B<double>> P2({ controlPoints[floor(t) * 3 + 6], controlPoints[floor(t) * 3 + 7], controlPoints[floor(t) * 3 + 8] });
@@ -1683,7 +1762,7 @@ public:
 
 	Eigen::Vector3d calculateBSplinePoint(const std::vector<Eigen::Vector3d>& controlPoints, double t) {
 		// Select control points for the segment, assuming P0, P1, P2, P3 for simplicity
-		if (t == 5) t = 4.99999999;
+		if (t == controlPoints.size() - 3) t = controlPoints.size() - 3 - 1e-7;
 		Eigen::Vector3d P0 = controlPoints[floor(t)];
 		Eigen::Vector3d P1 = controlPoints[floor(t) + 1];
 		Eigen::Vector3d P2 = controlPoints[floor(t) + 2];
@@ -1706,7 +1785,7 @@ public:
 	}
 
 	std::vector<B<double>> calculateBSplineFirstDerivative(const std::vector<B<double>>& controlPoints, double t) {
-		if (t == 5) t = 4.99999999;
+		if (t == controlPoints.size() / 3.0 - 3) t = controlPoints.size() / 3.0 - 3 - 1e-7;
 		std::vector<B<double>> P0({ controlPoints[floor(t) * 3], controlPoints[floor(t) * 3 + 1], controlPoints[floor(t) * 3 + 2] });
 		std::vector<B<double>> P1({ controlPoints[floor(t) * 3 + 3], controlPoints[floor(t) * 3 + 4], controlPoints[floor(t) * 3 + 5] });
 		std::vector<B<double>> P2({ controlPoints[floor(t) * 3 + 6], controlPoints[floor(t) * 3 + 7], controlPoints[floor(t) * 3 + 8] });
@@ -1723,7 +1802,7 @@ public:
 	}
 
 	std::vector<B<double>> calculateBSplineSecondDerivative(const std::vector<B<double>>& controlPoints, double t) {
-		if (t == 5) t = 4.99999999;
+		if (t == controlPoints.size() / 3.0 - 3) t = controlPoints.size() / 3.0 - 3 - 1e-7;
 		std::vector<B<double>> P0({ controlPoints[floor(t) * 3], controlPoints[floor(t) * 3 + 1], controlPoints[floor(t) * 3 + 2] });
 		std::vector<B<double>> P1({ controlPoints[floor(t) * 3 + 3], controlPoints[floor(t) * 3 + 4], controlPoints[floor(t) * 3 + 5] });
 		std::vector<B<double>> P2({ controlPoints[floor(t) * 3 + 6], controlPoints[floor(t) * 3 + 7], controlPoints[floor(t) * 3 + 8] });
@@ -1740,7 +1819,7 @@ public:
 	}
 
 	B<double> objFunc_smoothness(std::vector<B<double>>& controlPoints) {
-		double t1 = 5.0;
+		double t1 = controlPoints.size() / 3.0 - 3;
 		double t0 = 0.0;
 		int n = 100;
 
@@ -1809,8 +1888,8 @@ public:
 		// all control points
 		std::vector<B<double>> ctrlPts_profile;
 		std::vector<B<double>> ctrlPts_arc;
-		for (int i = 0; i < 33; i++) {
-			if (i < 24) { ctrlPts_profile.push_back(ctrlPts[i]); }
+		for (int i = 0; i < ctrlPts.size(); i++) {
+			if (i < ctrlPts.size() - 9) { ctrlPts_profile.push_back(ctrlPts[i]); }
 			else { ctrlPts_arc.push_back(ctrlPts[i]); }
 		}
 
@@ -1849,5 +1928,8 @@ public:
 
 		return thisError;
 	}
+
+	
+
 
 };

@@ -219,9 +219,11 @@ public:
             MeshToRotPatch(SubMeshesV[i], SubMeshesF[i],
                            RotData.SymmPData[IndexPatch].AnchorP,
                            RotData.SymmPData[IndexPatch].AxisVector,
-                           RotData.SymmPData[IndexPatch].maxminEigenValues,
+                           //RotData.SymmPData[IndexPatch].maxminEigenValues,
                            RotData.SymmPData[IndexPatch].Error,
                            CurrSymmPos, CurrSymmFace);
+
+            RotData.SymmPData[IndexPatch].Error=sqrt(RotData.SymmPData[IndexPatch].Error);
 
             AppendMesh(RotData.SymmPData[IndexPatch].RotSymmPos3D,
                        RotData.SymmPData[IndexPatch].RotSymmFaces,

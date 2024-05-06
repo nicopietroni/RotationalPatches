@@ -322,8 +322,12 @@ public:
 				}
 			}
 			footpoints[i] = getPara_openCurve(closestPointIndex);
-			squareSum += minDistance;
+			squareSum += minDistance * minDistance;
+			/*cout << " i = " << i << " minDistance = " << minDistance << " footpoints para = " << footpoints[i].first << "  " << footpoints[i].second  
+				<<  " sampleNum = " << positions_.size() << "; closetPtID = " << closestPointIndex << endl;*/
+			// squareSum += minDistance;
 		}
+		/*cout  << " squareSum = " << squareSum << endl << endl;*/
 
 		// double aveDis = squareSum;
 		double aveDis = squareSum / (double)givepoints.size();
