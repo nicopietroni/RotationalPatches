@@ -1217,20 +1217,11 @@ void MeshToRotPatch(const std::vector<Geo::Point3<ScalarType>> &VertPos,
 					const std::vector<std::vector<int>> &Faces,
 					Geo::Point3<ScalarType> &pointP,
 					Geo::Point3<ScalarType> &AxisVector,
-					//Geo::Point3<ScalarType> &maxminEigenValues,
 					ScalarType &error,
 					std::vector<Geo::Point3<ScalarType>> &VertRot,
-					std::vector<std::vector<int>> &FacesRot)
+					std::vector<std::vector<int>> &FacesRot,
+					int numCtrlPts = 6, int numSample =6 )
 {
-
-	//optError = 0.0;
-	// allTestPts.clear();
-	// allTarPts.clear();
-	// sortedMeshCorners.clear();
-	// sortedMeshBoundaries.clear();
-	// V=Eigen::MatrixXd();
-	// F=Eigen::MatrixXi();
-	// N=Eigen::MatrixXd();
 
 	std::vector<Geo::Point3<ScalarType>> FaceNormals, VertNormals;
 	ComputeNormals(VertPos, Faces, FaceNormals, VertNormals);
@@ -1239,25 +1230,15 @@ void MeshToRotPatch(const std::vector<Geo::Point3<ScalarType>> &VertPos,
 	Eigen::MatrixXd V;
 	//Eigen::MatrixXd N;
 	EigenInterface<ScalarType>::GetTriMeshData(VertPos, Faces, F, V);
-	//EigenInterface<ScalarType>::GetVertData(FaceNormals, N);
-
-	// Eigen::Vector3d Eig_pointP, Eig_AxisVector;
-	// Eigen::Vector3d optimizedPointP, optimizedAxisVector, Eig_maxminEigenValues;
-	// Eigen::MatrixXd V_RP; // output: vertices of the rotational patch
-	// Eigen::MatrixXi F_RP;
-
 	
-
-	// convMeshToRotPatch(V, F, N, Eig_pointP, Eig_AxisVector,
-	// 				   optimizedPointP, optimizedAxisVector,
-	// 				   Eig_maxminEigenValues, error, V_RP, F_RP);
 	rotPatch myRotPtach;
 
 	Eigen::MatrixXd V_RP;
 	Eigen::MatrixXi F_RP;		
 	Eigen::Vector3d optimizedPointP, optimizedAxisVector;
 	//double error;
-	int numCtrlPts = 6, numSampleU = 6, numSampleV = 6;
+	int numSampleU = numSample;
+	int numSampleV = numSample;
 	myRotPtach.convMeshToRotPatch(V, F, numCtrlPts, numSampleU, numSampleV, optimizedPointP, optimizedAxisVector, error, V_RP, F_RP);
 	
 	

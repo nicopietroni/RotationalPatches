@@ -143,6 +143,7 @@ bool rot_symm_cond = true;
 // int MaxSides=6;
 // ScalarType CCability=0;
 
+Geo::DualMeshingCondition<ScalarType> DualCond;
 Geo::SingleBoundaryCondition<ScalarType> BCond;
 Geo::DiskLikeCondition<ScalarType> DlikeCond;
 RotSymmetryCondition<ScalarType> RotSymmCond(VertPos, Connectivity);
@@ -161,6 +162,7 @@ ScalarType old_SymmErr = RotSymmCond.MaxErr;
 // int old_MaxSides=MaxSides;
 // ScalarType old_CCability=CCability;
 float MaxErr = 0.1;
+bool do_batch = false;
 
 void UpdateColor()
 {
@@ -240,6 +242,7 @@ bool UpdateConditions()
 void InitConditions()
 {
     PDeco.ClearConditions();
+    PDeco.AddCondition(&DualCond);
     if (single_boundary_cond)
         PDeco.AddCondition(&BCond);
     if (disk_like_cond)
@@ -392,7 +395,9 @@ void BatchProcess()
         SmoothGlobal();
         has_cross_field = true;
     }
-
+    else
+        SmoothGlobal();
+        
     Geo::TracingPreprocess<ScalarType>::RefineCloseSingFaces(VertPos, Connectivity,
                                                              FaceCurv, SingIndex,
                                                              min_sing_distance);
@@ -772,7 +777,10 @@ void SetRenderBar()
 //     RotDataTest.UpdateNormalBox(0);
 
 // }
-void SaveDualPatches()
+
+std::string MeshName;
+
+void SaveDualPatches(std::string BasePath = std::string(""))
 {
     std::vector<std::vector<Geo::Point3<ScalarType>>> DualPatchVert;
     std::vector<std::vector<std::vector<int>>> DualPatchFaces;
@@ -780,7 +788,10 @@ void SaveDualPatches()
 
     for (size_t i = 0; i < DualPatchVert.size(); i++)
     {
-        std::string FinalMFilename = ProjectName;
+        std::string FinalMFilename = BasePath + ProjectName;
+        if (!BasePath.empty())
+            FinalMFilename = BasePath + "/" + MeshName;
+
         std::string IDX = std::to_string(i);
         FinalMFilename.append(IDX);
         FinalMFilename.append("_dual.obj");
@@ -806,8 +817,7 @@ void SetDecomposeBar()
     ImGui::InputInt("Sing Dist", &min_sing_distance);
     ImGui::InputInt("Initial Sample", &PathSampl.NumSamples);
     ImGui::Checkbox("Split Only Non-Quad", &RotSymmCond.OnlyNonQuad);
-    
-    
+
     ImGui::TextColored(ImVec4(0, 0, 1, 1), "topology");
     ImGui::Checkbox("1 Boundary", &single_boundary_cond);
     ImGui::SameLine();
@@ -816,6 +826,8 @@ void SetDecomposeBar()
     // float MaxErr = RotSymmCond.MaxErr;
     ImGui::InputFloat("RotoSymm Error", &MaxErr);
     RotSymmCond.MaxErr = (ScalarType)MaxErr * MeshBox.Diag();
+    ImGui::InputInt("Num Samples", &RotSymmCond.NumSamples);
+    ImGui::InputInt("Num ControlP", &RotSymmCond.NuMControlP);
 
     if (!has_cross_field)
     {
@@ -1164,8 +1176,87 @@ void GLDrawMesh()
     // bool DrawSamplesPaths=false;
 }
 
+std::string folderProjectName;
+std::string commandLine;
+int elapsed_time = 0;
+
+bool SaveSetup()
+{
+    // ScalarType SmoothF=SParam.GlobalSmoothVal;
+    // bool dynamic_smooth=PDeco.dynamic_smooth;
+    // ScalarType devVal=MaxDevErr;
+    // std::string pathN=ProjectName+"_setup_"+CurrentTimeStr+std::string(".txt");
+    std::string pathN = folderProjectName + "/" + MeshName + "_setup.txt";
+    // std::string pathN = MeshName + "_setup.txt";
+    std::ofstream fout(pathN.c_str());
+    if (!fout)
+        return false;
+
+    fout << "RUNNING:" << commandLine.c_str() << std::endl;
+    fout << "Error THR:" << MaxErr << std::endl;
+    fout << "Samples:" << RotSymmCond.NumSamples << std::endl;
+    fout << "Contr Point:" << RotSymmCond.NuMControlP << std::endl;
+    fout << "Only Non Quad:" << RotSymmCond.OnlyNonQuad << std::endl;
+    fout << "Running Time:" << elapsed_time << std::endl;
+
+    fout.close();
+    return true;
+}
+
+bool Used_curv=true;
+
+void CreateOutputFolder()
+{
+    folderProjectName = ProjectName;
+
+    std::ostringstream oss0;
+    oss0 << std::fixed << std::setprecision(3) << MaxErr;
+    std::string str0 = oss0.str();
+    folderProjectName += "_D" + str0;
+
+    // std::ostringstream oss1;
+    // oss1 << std::fixed << "_" << RotSymmCond.NumSamples << "_" << RotSymmCond.NuMControlP;
+    // std::string str1 = oss1.str();
+    // folderProjectName += str1;
+    if (!RotSymmCond.OnlyNonQuad)
+        folderProjectName += "_Q";
+    if (RotSymmCond.RType==Geo::DualPatch<ScalarType>::RTypeOrtho)
+        folderProjectName += "_Ortho";
+    else
+         folderProjectName += "_Even";
+
+    if (Used_curv)
+        folderProjectName += "_Curv";
+
+    try
+    {
+        // Check if the folder already exists
+        if (!std::filesystem::exists(folderProjectName))
+        {
+            // Create the folder
+            std::filesystem::create_directory(folderProjectName);
+            std::cout << "Folder created successfully: " << folderProjectName << std::endl;
+        }
+        else
+        {
+            std::cout << "Folder already exists: " << folderProjectName << std::endl;
+        }
+    }
+    catch (const std::exception &e)
+    {
+        std::cerr << "Error creating folder: " << e.what() << std::endl;
+    }
+}
+
 int main(int argc, char *argv[])
 {
+
+    std::stringstream commandLineStr;
+    for (int i = 0; i < argc; ++i)
+    {
+        commandLineStr << argv[i] << " ";
+    }
+    commandLine = commandLineStr.str();
 
     // oss<<"Initialized Log Window"<<std::endl;
     // AScene.SetOutputStream(&oss);
@@ -1181,11 +1272,129 @@ int main(int argc, char *argv[])
     LoadMesh(PathMesh);
     ProjectName = RemoveExtension(PathMesh);
 
-    if (argc == 3)
+    MeshName = GetFilanameNoExtension(PathMesh);
+
+    if (argc > 2)
     {
-        PathField = std::string(argv[2]);
-        LoadField(PathField);
+        for (int i = 2; i < argc; i++)
+        {
+            if (std::string(argv[i]) == std::string("batch"))
+            {
+                do_batch = true;
+                continue;
+            }
+            if ((GetFileExtension(std::string(argv[i])) == std::string("ffield")) ||
+                (GetFileExtension(std::string(argv[i])) == std::string("field")))
+            {
+                PathField = std::string(argv[i]);
+                std::cout << "Loading Field" << PathField.c_str() << std::endl;
+                LoadField(PathField);
+                std::cout << "DONE" << PathField.c_str() << std::endl;
+                Used_curv=false;
+                if (!has_cross_field)
+                {
+                    std::cout << "ERROR LOADING FIELD" << std::endl;
+                    exit(0);
+                }
+                continue;
+            }
+
+            if (std::string(argv[i]) == std::string("-rot_err"))
+            {
+                if ((i + 1) >= argc)
+                    continue;
+                float floatValue;
+                try
+                {
+                    // Convert the command-line argument to a float
+                    floatValue = std::stof(argv[i + 1]);
+                    // Use the float value as needed
+                }
+                catch (const std::invalid_argument &e)
+                {
+                    std::cerr << "Invalid argument: " << e.what() << std::endl;
+                    continue;
+                }
+                catch (const std::out_of_range &e)
+                {
+                    std::cerr << "Out of range error: " << e.what() << std::endl;
+                    continue;
+                }
+                MaxErr = floatValue;
+                RotSymmCond.MaxErr = (ScalarType)MaxErr * MeshBox.Diag();
+            }
+            if (std::string(argv[i]) == std::string("-numsampl"))
+            {
+                if ((i + 1) >= argc)
+                    continue;
+                try
+                {
+                    // Convert the command-line argument to a int
+                    RotSymmCond.NumSamples = std::stoi(argv[i + 1]);
+                    // Use the float value as needed
+                }
+                catch (const std::invalid_argument &e)
+                {
+                    std::cerr << "Invalid argument: " << e.what() << std::endl;
+                    continue;
+                }
+                catch (const std::out_of_range &e)
+                {
+                    std::cerr << "Out of range error: " << e.what() << std::endl;
+                    continue;
+                }
+            }
+            if (std::string(argv[i]) == std::string("-numcontrol"))
+            {
+                if ((i + 1) >= argc)
+                    continue;
+                try
+                {
+                    // Convert the command-line argument to a float
+                    RotSymmCond.NuMControlP = std::stof(argv[i + 1]);
+                    // Use the float value as needed
+                }
+                catch (const std::invalid_argument &e)
+                {
+                    std::cerr << "Invalid argument: " << e.what() << std::endl;
+                    continue;
+                }
+                catch (const std::out_of_range &e)
+                {
+                    std::cerr << "Out of range error: " << e.what() << std::endl;
+                    continue;
+                }
+            }
+            if (std::string(argv[i]) == std::string("-only_non_quad"))
+            {
+                RotSymmCond.OnlyNonQuad = true;
+            }
+             if (std::string(argv[i]) == std::string("-ortho"))
+            {
+                RotSymmCond.RType=Geo::DualPatch<ScalarType>::RTypeOrtho;
+            }
+        }
     }
+
+    if (do_batch)
+    {
+        CreateOutputFolder();
+
+        auto t0 = std::chrono::high_resolution_clock::now();
+        BatchProcess();
+        auto t1 = std::chrono::high_resolution_clock::now();
+        auto duration = std::chrono::duration_cast<std::chrono::milliseconds>(t1 - t0);
+        elapsed_time = duration.count();
+        SaveSetup();
+        SaveDualPatches(folderProjectName);
+        exit(0);
+    }
+
+    // if (argc == 3)
+    // {
+    //     PathField = std::string(argv[2]);
+    //     LoadField(PathField);
+    // }
 
     InitGLFW_Window();
 

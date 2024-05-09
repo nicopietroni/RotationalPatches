@@ -32,7 +32,7 @@ struct RotSymmetryPatchData
     Geo::Point3<ScalarType> AnchorP;
     Geo::Point3<ScalarType> AxisVector;
     Geo::Point3<ScalarType> maxminEigenValues;
-
+    
     void Clear()
     {
         BBox.SetEmpty();
@@ -153,7 +153,11 @@ public:
     std::vector<Geo::Point3<ScalarType>> &InputPos3D;
     std::vector<std::vector<int>> &InputFaces;
 
+    int NumSamples;
+    int NuMControlP;
+    
     bool writeDebug;
+    typename Geo::DualPatch<ScalarType>::RegType RType;
 
      virtual void SaveStatus()override
     {
@@ -210,26 +214,30 @@ public:
         SplitByFFConnectedComponenent(RotData.SymmPData[IndexPatch].DualPos3D,
                                       RotData.SymmPData[IndexPatch].DualFaces,
                                       SubMeshesV, SubMeshesF, OriginalV, OriginalF);
+        ScalarType MaxErr=0;
         for (size_t i = 0; i < SubMeshesV.size(); i++)
         {
             std::vector<Geo::Point3<ScalarType>> CurrSymmPos;
             std::vector<std::vector<int>> CurrSymmFace;
             //WriteOBJ("Test1.obj",SubMeshesV[i], SubMeshesF[i]);
             std::cout<<"Computing PATCHES"<<std::endl;
+            ScalarType CurrErr=0;
             MeshToRotPatch(SubMeshesV[i], SubMeshesF[i],
                            RotData.SymmPData[IndexPatch].AnchorP,
                            RotData.SymmPData[IndexPatch].AxisVector,
                            //RotData.SymmPData[IndexPatch].maxminEigenValues,
-                           RotData.SymmPData[IndexPatch].Error,
-                           CurrSymmPos, CurrSymmFace);
-
-            RotData.SymmPData[IndexPatch].Error=sqrt(RotData.SymmPData[IndexPatch].Error);
-
+                           CurrErr,
+                           CurrSymmPos, CurrSymmFace,NuMControlP,NumSamples);
+            
+            MaxErr=std::max(MaxErr,sqrt(CurrErr));
+            
             AppendMesh(RotData.SymmPData[IndexPatch].RotSymmPos3D,
                        RotData.SymmPData[IndexPatch].RotSymmFaces,
                        CurrSymmPos, CurrSymmFace);
             std::cout<<"DONE"<<std::endl;
         }
+        RotData.SymmPData[IndexPatch].Error=MaxErr;
+
     }
 
     void UpdatePatchData(const Geo::PatchManaging<ScalarType> &PatchM,
@@ -255,6 +263,7 @@ public:
             std::cout << "Updating Rotational Patch" << std::endl;
 
         typename Geo::DualPatch<ScalarType>::DualParameter DualParam;
+        DualParam.RType = RType; 
         DualParam.OnlyNonQuad=OnlyNonQuad;
         DualParam.OnlyPatch.push_back(IndexPatch);
         // DualParam.OnlyNonQuad = true;
@@ -268,6 +277,14 @@ public:
         std::vector<std::vector<int>> PerPatchCornerIDX;
         
         if (PatchM.NumCorners(IndexPatch)>5)return;
+        
+        std::vector<int> Istances;
+        PosInstances<ScalarType>(PatchM.PData.SubPatchVertPos[IndexPatch],Istances);
+        for (size_t i=0;i<Istances.size();i++)
+        {
+            assert(Istances[i]>0);
+            if (Istances[i]>1)return;
+        }
         
         std::cout<<"Computing DUAL"<<std::endl;
 
@@ -315,21 +332,6 @@ public:
         return true;
     }
 
-    // virtual void GetPerFaceScalar(const Geo::PatchManaging<ScalarType> &PatchM,
-    //                               const int &IndexPatch,
-    //                               std::vector<ScalarType> &FaceV)const override
-    // {
-    //     // assert(IndexPatch<PatchM.NumPatches());
-    //     // assert(IndexPatch<PatchM.PData.SubPatchFacesToOriginal.size());
-    //     // for (size_t i=0;i<PatchM.PData.SubPatchFacesToOriginal[IndexPatch].size();i++)
-    //     // {
-    //     //     int IndexF=PatchM.PData.SubPatchFacesToOriginal[IndexPatch][i];
-    //     //     assert(IndexF>=0);
-    //     //     assert(IndexF<DData.SolvedFaceDistances.size());
-    //     //     FaceV.push_back(DData.SolvedFaceDistances[IndexF]);
-    //     // }
-    // }
-
     bool IsCorrect(const Geo::PatchManaging<ScalarType> &PatchM,
                    const int &IndexPatch) const override
     {
@@ -350,29 +352,21 @@ public:
         return (RotData.SymmPData[IndexPatch].Error <= MaxErr);
     }
 
-    // bool IsCorrectAfterGlobalData(const Geo::PatchManaging<ScalarType> &PatchM,
-    //                               const int &IndexPatch)const override
-    // {
-    //     return true;
-    // }
-
     std::string Name() const override
     {
         return std::string("rotationalsymmetry");
     }
-
-    // void Init(const ScalarType _MaxErr)
-    // {
-    //     MaxErr = _MaxErr;
-    // }
 
     RotSymmetryCondition(std::vector<Geo::Point3<ScalarType>> &_InputPos3D,
                          std::vector<std::vector<int>> &_InputFaces) : InputPos3D(_InputPos3D),
                                                                        InputFaces(_InputFaces)
     {
         MaxErr = -1;
-        writeDebug = true;
+        writeDebug = false;
         OnlyNonQuad=false;
+        NumSamples=6;
+        NuMControlP=6;
+        RType=Geo::DualPatch<ScalarType>::RTypeEven;
     }
 };
 
