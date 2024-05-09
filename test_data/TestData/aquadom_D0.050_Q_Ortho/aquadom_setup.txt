@@ -1,0 +1,6 @@
+RUNNING:./rot_symm_deco /Users/134750/Desktop/00_GeoProjects/RotationalPatches/test_data/TestData//aquadom.obj /Users/134750/Desktop/00_GeoProjects/RotationalPatches/test_data/TestData//aquadom.ffield -rot_err 0.05 -ortho batch 
+Error THR:0.05
+Samples:6
+Contr Point:6
+Only Non Quad:0
+Running Time:62417
