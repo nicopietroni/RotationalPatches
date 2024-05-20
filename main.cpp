@@ -118,7 +118,8 @@ Geo::PatchManaging<ScalarType> PatchM(VertPos, Connectivity, VertCurv, TGraph, P
 int CurrCol = 0;
 int OldCol = CurrCol;
 
-Geo::Point3<ScalarType> mesh_color(0.79, 0.9, 0.87);
+// Geo::Point3<ScalarType> mesh_color(0.79, 0.9, 0.87);
+Geo::Point3<ScalarType> mesh_color(1, 1, 1);
 
 Geo::PatchDecomposer<ScalarType> PDeco(PatchM, PathSampl, VertCurv, FaceCurv);
 
@@ -397,7 +398,7 @@ void BatchProcess()
     }
     else
         SmoothGlobal();
-        
+
     Geo::TracingPreprocess<ScalarType>::RefineCloseSingFaces(VertPos, Connectivity,
                                                              FaceCurv, SingIndex,
                                                              min_sing_distance);
@@ -1124,7 +1125,11 @@ void GLDrawMesh()
         // glColor4f(mesh_color.x * mesh_color.w, mesh_color.y * mesh_color.w, mesh_color.z * mesh_color.w, mesh_color.w);
         glPushAttrib(GL_ALL_ATTRIB_BITS);
         glLineWidth(line_thick);
-        GLDraw::DrawSurfaceMesh<ScalarType>(VertPos, Connectivity, FaceNormals, VertNormals, true, true, true, false, GLDraw::TRTriangle, &FaceCol);
+        GLDraw::glColor(Geo::Point3<ScalarType>(0, 0, 0));
+        GLDraw::GLDrawBorders<ScalarType>(VertPos, Connectivity, NextF, 5);
+
+        // GLDraw::DrawSurfaceMesh<ScalarType>(VertPos, Connectivity, FaceNormals, VertNormals, true, true, true, false, GLDraw::TRTriangle, &FaceCol);
+        GLDraw::DrawSurfaceMesh<ScalarType>(VertPos, Connectivity, FaceNormals, VertNormals, true, false, true, false, GLDraw::TRTriangle, &FaceCol);
         glPopAttrib();
     }
 
@@ -1203,7 +1208,7 @@ bool SaveSetup()
     return true;
 }
 
-bool Used_curv=true;
+bool Used_curv = true;
 
 void CreateOutputFolder()
 {
@@ -1220,10 +1225,10 @@ void CreateOutputFolder()
     // folderProjectName += str1;
     if (!RotSymmCond.OnlyNonQuad)
         folderProjectName += "_Q";
-    if (RotSymmCond.RType==Geo::DualPatch<ScalarType>::RTypeOrtho)
+    if (RotSymmCond.RType == Geo::DualPatch<ScalarType>::RTypeOrtho)
         folderProjectName += "_Ortho";
     else
-         folderProjectName += "_Even";
+        folderProjectName += "_Even";
 
     if (Used_curv)
         folderProjectName += "_Curv";
@@ -1290,7 +1295,7 @@ int main(int argc, char *argv[])
                 std::cout << "Loading Field" << PathField.c_str() << std::endl;
                 LoadField(PathField);
                 std::cout << "DONE" << PathField.c_str() << std::endl;
-                Used_curv=false;
+                Used_curv = false;
                 if (!has_cross_field)
                 {
                     std::cout << "ERROR LOADING FIELD" << std::endl;
@@ -1369,9 +1374,9 @@ int main(int argc, char *argv[])
             {
                 RotSymmCond.OnlyNonQuad = true;
             }
-             if (std::string(argv[i]) == std::string("-ortho"))
+            if (std::string(argv[i]) == std::string("-ortho"))
             {
-                RotSymmCond.RType=Geo::DualPatch<ScalarType>::RTypeOrtho;
+                RotSymmCond.RType = Geo::DualPatch<ScalarType>::RTypeOrtho;
             }
         }
     }

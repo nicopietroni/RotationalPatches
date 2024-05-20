@@ -27,10 +27,11 @@ class GL_Rotosymmetry
 							Geo::Point3<ScalarType> &PatchColor,
 							ScalarType Alpha)
 	{
-		GLDraw::glColorAlpha(PatchColor, Alpha);
+		//GLDraw::glColorAlpha(PatchColor, Alpha);
+		GLDraw::glColor(PatchColor);
 		GLDraw::DrawSurfaceMesh<ScalarType>(VertPos, Faces, FaceNormal,
 											VertNormal, true, false, true,
-											true);
+											false);
 	}
 
 public:
@@ -50,16 +51,16 @@ public:
 			{
 				if (RotData.SymmPData[i].DualPos3D.size() > 0)
 				{
-					Geo::Point3<ScalarType> Col(0.8, 0.8, 0.8);
-					GLDraw::glColor(Geo::Point3<ScalarType>(0.8, 0.8, 0.8));
+					
+					//GLDraw::glColor(Geo::Point3<ScalarType>(0.8, 0.8, 0.8));
 					GLDraw::GLDrawBorders<ScalarType>(RotData.SymmPData[i].DualPos3D,
 													  RotData.SymmPData[i].DualFaces,
 													  RotData.SymmPData[i].DualNextF, 5);
-
+					Geo::Point3<ScalarType> Col(1.0, 1.0, 1.0);
 					GLDrawPatch(RotData.SymmPData[i].DualPos3D,
 								RotData.SymmPData[i].DualFaces,
 								RotData.SymmPData[i].DualFaceNorm,
-								RotData.SymmPData[i].DualVertNorm, Col, 0.5);
+								RotData.SymmPData[i].DualVertNorm, Col,0.5);
 				}
 			}
 			if (DrawRotSym)
