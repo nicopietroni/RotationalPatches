@@ -24,8 +24,15 @@ for obj_file in "$folder_name"/*.obj; do
            echo "Processing $obj_file and $ffield_file"
            ./rot_symm_deco "$obj_file" "$ffield_file" -rot_err 0.02 batch -ortho -only_non_quad
            ./rot_symm_deco "$obj_file" "$ffield_file" -rot_err 0.05 batch -ortho -only_non_quad
+           ./rot_symm_deco "$obj_file" "$ffield_file" -rot_err 0.1 batch -ortho -only_non_quad
+           
            ./rot_symm_deco "$obj_file" "$ffield_file" -rot_err 0.02 batch -only_non_quad
            ./rot_symm_deco "$obj_file" "$ffield_file" -rot_err 0.05 batch -only_non_quad
+           ./rot_symm_deco "$obj_file" "$ffield_file" -rot_err 0.1 batch -only_non_quad
+
+           #./rot_symm_deco "$obj_file" "$ffield_file" -rot_err 0.05 batch -ortho -only_non_quad
+           #./rot_symm_deco "$obj_file" "$ffield_file" -rot_err 0.02 batch -only_non_quad
+           #./rot_symm_deco "$obj_file" "$ffield_file" -rot_err 0.05 batch -only_non_quad
            # ./rot_symm_deco "$obj_file" "$ffield_file" -rot_err 0.1 -only_non_quad -ortho batch
            # ./rot_symm_deco "$obj_file" "$ffield_file" -rot_err 0.1 -ortho batch
            #./rot_symm_deco "$obj_file" "$ffield_file" -rot_err 0.05 -only_non_quad batch

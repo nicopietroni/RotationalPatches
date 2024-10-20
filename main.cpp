@@ -2,6 +2,7 @@
 #include "imgui.h"
 #include "imgui_impl_glfw.h"
 #include "imgui_impl_opengl2.h"
+#include <iostream>
 #include <stdio.h>
 #include <UI/orbitball.h>
 
@@ -144,7 +145,7 @@ bool rot_symm_cond = true;
 // int MaxSides=6;
 // ScalarType CCability=0;
 
-Geo::DualMeshingCondition<ScalarType> DualCond;
+//Geo::DualMeshingCondition<ScalarType> DualCond;
 Geo::SingleBoundaryCondition<ScalarType> BCond;
 Geo::DiskLikeCondition<ScalarType> DlikeCond;
 RotSymmetryCondition<ScalarType> RotSymmCond(VertPos, Connectivity);
@@ -243,14 +244,14 @@ bool UpdateConditions()
 void InitConditions()
 {
     PDeco.ClearConditions();
-    PDeco.AddCondition(&DualCond);
+    // PDeco.AddCondition(&DualCond);
     if (single_boundary_cond)
         PDeco.AddCondition(&BCond);
     if (disk_like_cond)
         PDeco.AddCondition(&DlikeCond);
     if (rot_symm_cond)
         PDeco.AddCondition(&RotSymmCond);
-
+    
     PDeco.UpdateAllUnsolvedPatches();
 }
 
@@ -326,6 +327,7 @@ void InitPatches()
 {
     PatchM.Init();
     InitConditions();
+    PDeco.Init();
     PDeco.UpdateAllUnsolvedPatches();
 }
 

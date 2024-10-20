@@ -1,6 +1,7 @@
 #ifndef ROTOSYMMETRY_DECOMPOSITION_CONDITION
 #define ROTOSYMMETRY_DECOMPOSITION_CONDITION
 
+#include <iostream>
 #include <vector>
 #include <field_graph/patch_managing.h>
 #include <field_graph/dual_patches.h>
@@ -276,8 +277,10 @@ public:
         std::vector<std::vector<int>> PerPatchFaceIDX;
         std::vector<std::vector<int>> PerPatchCornerIDX;
         
+        std::cout<<"Corners:"<<PatchM.NumCorners(IndexPatch)<<std::endl;
         if (PatchM.NumCorners(IndexPatch)>5)return;
         
+        //check if there is a patch glued to itself
         std::vector<int> Istances;
         PosInstances<ScalarType>(PatchM.PData.SubPatchVertPos[IndexPatch],Istances);
         for (size_t i=0;i<Istances.size();i++)
