@@ -638,10 +638,15 @@ using namespace fadbad;
 // main part
 #include <spline_curve_fitting.h>
 #include <Eigen/Dense>
+#include <igl/AABB.h>
 // #include <igl/read_triangle_mesh.h>
 // #include <igl/per_vertex_normals.h>
 // #include <igl/opengl/glfw/Viewer.h>
 
+
+// NEW: the prints of each fit (iterations, errors of the two axes), off by
+// default
+inline bool RotFitVerbose = false;
 
 class rotPatch {
 public:
@@ -656,6 +661,9 @@ public:
 		std::vector<Eigen::Vector3d> sortedMeshCorners;
 		std::vector < std::vector<Eigen::Vector3d> > sortedMeshBoundaries;
 		double optError;
+		// NEW: tree of the mesh built once per fit (before each closest point
+		// query built its own tree, at each evaluation of the function)
+		igl::AABB<Eigen::MatrixXd, 3> Tree;
 	};
 
 	static void function_grad(
@@ -676,10 +684,15 @@ public:
 		// division density
 		int uDivisions = params->numSampleU - 1;
 		int vDivisions = params->numSampleV - 1;
-		Eigen::MatrixXd V = params->V;
-		Eigen::MatrixXi F = params->F;
-		std::vector<Eigen::Vector3d> sortedMeshCorners = params->sortedMeshCorners;
-		std::vector < std::vector<Eigen::Vector3d> > sortedMeshBoundaries = params->sortedMeshBoundaries;
+		// Eigen::MatrixXd V = params->V;
+		// Eigen::MatrixXi F = params->F;
+		// std::vector<Eigen::Vector3d> sortedMeshCorners = params->sortedMeshCorners;
+		// std::vector < std::vector<Eigen::Vector3d> > sortedMeshBoundaries = params->sortedMeshBoundaries;
+		// (NEW: references, no copy of the mesh at each evaluation)
+		const Eigen::MatrixXd &V = params->V;
+		const Eigen::MatrixXi &F = params->F;
+		const std::vector<Eigen::Vector3d> &sortedMeshCorners = params->sortedMeshCorners;
+		const std::vector < std::vector<Eigen::Vector3d> > &sortedMeshBoundaries = params->sortedMeshBoundaries;
 
 		double func_closeness = 0.0;
 		std::vector<double> grad_closeness(x.length(), 0.0);
@@ -752,7 +765,9 @@ public:
 					Eigen::MatrixXd thisPt_matrix = thisPt.transpose();
 					Eigen::MatrixXd ptOnTarBrep_matrix(1, 3);
 					// cout << "this point = " << thisPt.transpose() << endl;
-					igl::point_mesh_squared_distance(thisPt_matrix, V, F, sqrD, I, ptOnTarBrep_matrix);
+					// igl::point_mesh_squared_distance(thisPt_matrix, V, F, sqrD, I, ptOnTarBrep_matrix);
+					// (NEW: same query on the tree built once)
+					params->Tree.squared_distance(V, F, thisPt_matrix, sqrD, I, ptOnTarBrep_matrix);
 					ptOnTarBrep = ptOnTarBrep_matrix.row(0);
 				}
 
@@ -846,7 +861,9 @@ public:
 		alglib::minlbfgsoptimize(state, function_grad, NULL, &params);
 		minlbfgsresults(state, x, rep);
 
-		cout << "iteration number = " << rep.iterationscount << endl;
+		// cout << "iteration number = " << rep.iterationscount << endl;
+		if (RotFitVerbose)
+			cout << "iteration number = " << rep.iterationscount << endl;
 		// cout << "NFEV  number = " << rep.nfev << endl;
 		// cout << "TerminationType  = " << rep.terminationtype << endl;
 		return (params.optError) / (double)(params.numSampleU * params.numSampleV);
@@ -1055,6 +1072,7 @@ public:
 		params.numSampleV = numSampleV;
 		params.V = V;
 		params.F = F;
+		params.Tree.init(params.V, params.F);
 		// ===================================
 
 
@@ -1115,7 +1133,9 @@ public:
 		alglib::real_1d_array x;
 		if (error1 <= error2) { x = x1; error = error1; }
 		else { x = x2; error = error2; }
-		cout << "error 1 = " << error1 << " error2 = " << error2 << endl;
+		// cout << "error 1 = " << error1 << " error2 = " << error2 << endl;
+		if (RotFitVerbose)
+			cout << "error 1 = " << error1 << " error2 = " << error2 << endl;
 		// ==============================================================================================================
 
 
@@ -1145,7 +1165,9 @@ public:
 		scf.createRotationalPatch(bSplinePtsOnSpatialPlane_opt, center, normalV, 0, arcAngle, V_RP, F_RP, 20, 20);
 
 		optimizedAxisVector = normalV.normalized();
-		Eigen::Vector3d meanV;
+		// Eigen::Vector3d meanV;
+		// (FIX: meanV was not initialized before the sum)
+		Eigen::Vector3d meanV = Eigen::Vector3d::Zero();
 		for (int i = 0; i < V.rows(); i++) { meanV += V.row(i); }
 		meanV /= (double)V.rows();
 		optimizedPointP = center + (meanV - center).dot(optimizedAxisVector) * optimizedAxisVector;
