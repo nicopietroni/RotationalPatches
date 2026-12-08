@@ -5,7 +5,7 @@ Fit surfaces of revolution to a layout of four-sided mesh patches, optimize neig
 ## Run the example
 
 1. Place the five DLLs listed below in the `lib/` folder beside `RotationalPatches.gh`. Keep that folder with the definition when you move it.
-2. Open [RotPatch_Global optimization.gh](RotPatch_Global optimization.gh) in Grasshopper. 
+2. Open `RotationalPatches.gh` in Grasshopper. 
 3. In Rhino, see the visualization of the models. In Grasshopper, read the **Counts and approximation errors**.
 
 
